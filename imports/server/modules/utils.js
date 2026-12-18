@@ -4,6 +4,7 @@ import {
   Sets,
   PatternImages,
   Patterns,
+  Tags,
 } from '../../modules/collection';
 import {
   ALLOWED_DIRECTIONS,
@@ -22,6 +23,7 @@ import {
   ROLE_LIMITS,
 } from '../../modules/parameters';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
+const { getPatternThreadColorCount } = require('../../modules/threadColorCounts');
 
 const moment = require('moment');
 
@@ -31,10 +33,55 @@ export const nonEmptyStringCheck = Match.Where((x) => {
   return x !== '';
 });
 
+export const escapeRegExp = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const getPatternSearchFilter = async (searchTerm) => {
+  check(searchTerm, Match.Maybe(String));
+
+  const trimmedSearchTerm = (searchTerm || '').trim();
+  if (!trimmedSearchTerm) {
+    return {};
+  }
+
+  const regex = new RegExp(escapeRegExp(trimmedSearchTerm), 'i');
+  const matchingTags = await Tags.find(
+    { name: { $regex: regex } },
+    { fields: { name: 1 } },
+  ).fetchAsync();
+
+  const searchConditions = [
+    { name: { $regex: regex } },
+    { nameSort: { $regex: regex } },
+  ];
+
+  const matchingTagNames = matchingTags.map((tag) => tag.name);
+  if (matchingTagNames.length > 0) {
+    searchConditions.push({ tags: { $in: matchingTagNames } });
+  }
+
+  return { $or: searchConditions };
+};
+
 export const validHolesCheck = Match.Where((x) => {
   check(x, Match.Integer);
 
   return ALLOWED_HOLES.indexOf(x) !== -1;
+});
+
+const patternFilterHoleCheck = Match.Where((hole) => {
+  check(hole, Match.Integer);
+  return ALLOWED_HOLES.includes(hole);
+});
+
+const patternFilterTypeCheck = Match.Where((patternType) => {
+  check(patternType, String);
+  return ALLOWED_PATTERN_TYPES.some((type) => type.name === patternType);
+});
+
+const patternFilterColorCountCheck = Match.Where((colorCount) => {
+  check(colorCount, Match.Integer);
+  return colorCount >= 0 && colorCount <= DEFAULT_PALETTE.length;
 });
 
 export const validRowsCheck = Match.Where((x) => {
@@ -102,6 +149,24 @@ export const getTotalPatternTablets = (pattern) =>
   (pattern.leftBorder?.numberOfTablets ?? 0) +
   pattern.numberOfTablets +
   (pattern.rightBorder?.numberOfTablets ?? 0);
+
+export const refreshPatternThreadColorCount = async (_id) => {
+  const pattern = await Patterns.findOneAsync({ _id });
+
+  if (!pattern) {
+    throw new Meteor.Error(
+      'refresh-pattern-thread-color-count-not-found',
+      'Unable to update thread colour count because the pattern was not found',
+    );
+  }
+
+  const threadColorCount = getPatternThreadColorCount(pattern);
+  if (pattern.threadColorCount !== threadColorCount) {
+    await Patterns.updateAsync({ _id }, { $set: { threadColorCount } });
+  }
+
+  return threadColorCount;
+};
 
 // check whether the current logged in user can create a pattern
 // this may be a new pattern, or a copy
@@ -325,13 +390,21 @@ export const updateMultiplePublicSetsCount = async (setIds) => {
 
 export const getPatternFilter = ({
   filterIsTwistNeutral,
+  filterHoles,
+  filterMaxColors,
   filterMaxTablets,
+  filterMinColors,
   filterMinTablets,
+  filterPatternTypes,
   filterWillRepeat,
 }) => {
   check(filterIsTwistNeutral, Match.Maybe(Boolean));
+  check(filterHoles, Match.Maybe([patternFilterHoleCheck]));
+  check(filterMaxColors, Match.Maybe(patternFilterColorCountCheck));
   check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
+  check(filterMinColors, Match.Maybe(patternFilterColorCountCheck));
   check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
+  check(filterPatternTypes, Match.Maybe([patternFilterTypeCheck]));
   check(filterWillRepeat, Match.Maybe(Boolean));
 
   // max and min must be integers between 1 and MAX_TABLETS
@@ -352,12 +425,28 @@ export const getPatternFilter = ({
     { numberOfTablets: { $lte: max } },
   ];
 
+  if (filterMinColors !== undefined) {
+    selector.push({ threadColorCount: { $gte: filterMinColors } });
+  }
+
+  if (filterMaxColors !== undefined) {
+    selector.push({ threadColorCount: { $lte: filterMaxColors } });
+  }
+
   if (filterIsTwistNeutral) {
     selector.push({ isTwistNeutral: true });
   }
 
   if (filterWillRepeat) {
     selector.push({ willRepeat: true });
+  }
+
+  if (filterHoles && filterHoles.length > 0) {
+    selector.push({ holes: { $in: filterHoles } });
+  }
+
+  if (filterPatternTypes && filterPatternTypes.length > 0) {
+    selector.push({ patternType: { $in: filterPatternTypes } });
   }
 
   return {

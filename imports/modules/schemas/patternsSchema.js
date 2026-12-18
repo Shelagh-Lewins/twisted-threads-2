@@ -153,6 +153,12 @@ const PatternsSchema = new SimpleSchema({
     type: SimpleSchema.Integer,
     label: 'Threading cell',
   },
+  threadColorCount: {
+    type: SimpleSchema.Integer,
+    label: 'Number of distinct thread colours',
+    min: 0,
+    optional: true,
+  },
   threadingNotes: {
     type: String,
     label: 'Threading notes',

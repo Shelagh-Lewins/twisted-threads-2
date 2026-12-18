@@ -9,7 +9,12 @@ import { Roles } from 'meteor/roles';
 import '../../imports/server/modules/publications';
 import '../../imports/server/modules/searchPublications';
 import '../../server/methods/patternEdit';
-import { ColorBooks, Patterns, Sets } from '../../imports/modules/collection';
+import {
+  ColorBooks,
+  Patterns,
+  Sets,
+  Tags,
+} from '../../imports/modules/collection';
 import {
   ALLOWED_ITEMS_PER_PAGE,
   ITEMS_PER_PREVIEW_LIST,
@@ -134,7 +139,7 @@ if (Meteor.isServer) {
 
         // Call publication handler directly
         const handler = Meteor.server.publish_handlers['patterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
         });
 
@@ -160,7 +165,7 @@ if (Meteor.isServer) {
 
         // Call publication handler directly
         const handler = Meteor.server.publish_handlers['patterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
         });
 
@@ -181,7 +186,7 @@ if (Meteor.isServer) {
 
         // Call publication handler directly
         const handler = Meteor.server.publish_handlers['patterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
         });
 
@@ -229,7 +234,7 @@ if (Meteor.isServer) {
 
         // Call publication handler directly
         const handler = Meteor.server.publish_handlers['patterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
         });
 
@@ -237,6 +242,116 @@ if (Meteor.isServer) {
         const result = await cursor.fetchAsync();
 
         assert.equal(result.length, 0);
+      });
+      it('searches names and matching tags case-insensitively with literal terms', async () => {
+        await Tags.insertAsync({ name: 'weaving+' });
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          {
+            $set: {
+              name: 'Vintage',
+              nameSort: 'vintage',
+              tags: ['weaving+'],
+            },
+          },
+        );
+        await Patterns.updateAsync(
+          { _id: this.pattern2._id },
+          {
+            $set: {
+              name: 'Weavinggg Pattern',
+              nameSort: 'weavinggg pattern',
+            },
+          },
+        );
+
+        const mockContext = {
+          userId: this.currentUser._id,
+          ready: () => {},
+          added: () => {},
+          changed: () => {},
+          removed: () => {},
+        };
+        const handler = Meteor.server.publish_handlers['patterns'];
+        const cursor = await handler.call(mockContext, {
+          limit: 10,
+          searchTerm: 'WEAVING+',
+        });
+        const result = await cursor.fetchAsync();
+
+        assert.deepEqual(
+          result.map((pattern) => pattern._id),
+          [this.pattern1._id],
+        );
+      });
+      it('filters by selected tablet holes and pattern types', async () => {
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          { $set: { holes: 4, patternType: 'individual' } },
+        );
+        await Patterns.updateAsync(
+          { _id: this.pattern2._id },
+          { $set: { holes: 2, patternType: 'allTogether' } },
+        );
+
+        const mockContext = {
+          userId: this.currentUser._id,
+          ready: () => {},
+          added: () => {},
+          changed: () => {},
+          removed: () => {},
+        };
+        const handler = Meteor.server.publish_handlers['patterns'];
+
+        const holesCursor = await handler.call(mockContext, {
+          filterHoles: [4],
+          limit: 10,
+        });
+        const holesResult = await holesCursor.fetchAsync();
+        assert.deepEqual(
+          holesResult.map((pattern) => pattern._id),
+          [this.pattern1._id],
+        );
+
+        const typesCursor = await handler.call(mockContext, {
+          filterPatternTypes: ['allTogether'],
+          limit: 10,
+        });
+        const typesResult = await typesCursor.fetchAsync();
+        assert.deepEqual(
+          typesResult.map((pattern) => pattern._id),
+          [this.pattern2._id],
+        );
+      });
+      it('filters by the stored thread color count', async () => {
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          { $set: { threadColorCount: 1 } },
+        );
+        await Patterns.updateAsync(
+          { _id: this.pattern2._id },
+          { $set: { threadColorCount: 2 } },
+        );
+
+        const mockContext = {
+          userId: this.currentUser._id,
+          ready: () => {},
+          added: () => {},
+          changed: () => {},
+          removed: () => {},
+        };
+        const handler = Meteor.server.publish_handlers['patterns'];
+        const cursor = await handler.call(mockContext, {
+          filterMinColors: 2,
+          filterMaxColors: 2,
+          limit: 10,
+        });
+        const result = await cursor.fetchAsync();
+
+        assert.deepEqual(
+          result.map((pattern) => pattern._id),
+          [this.pattern2._id],
+        );
       });
     });
     describe('publish single pattern', () => {
@@ -625,7 +740,7 @@ if (Meteor.isServer) {
         };
 
         const handler = Meteor.server.publish_handlers['newPatterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
         });
         const result = await cursor.fetchAsync();
@@ -668,7 +783,7 @@ if (Meteor.isServer) {
         };
 
         const handler = Meteor.server.publish_handlers['newPatterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
         });
         const result = await cursor.fetchAsync();
@@ -711,7 +826,7 @@ if (Meteor.isServer) {
         };
 
         const handler = Meteor.server.publish_handlers['newPatterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
           skip: ALLOWED_ITEMS_PER_PAGE[0],
         });
@@ -753,7 +868,7 @@ if (Meteor.isServer) {
         };
 
         const handler = Meteor.server.publish_handlers['newPatterns'];
-        const cursor = handler.call(mockContext, {
+        const cursor = await handler.call(mockContext, {
           limit: ALLOWED_ITEMS_PER_PAGE[0],
         });
         const result = await cursor.fetchAsync();
@@ -779,6 +894,152 @@ if (Meteor.isServer) {
         });
 
         assert.equal(result.length, ALLOWED_ITEMS_PER_PAGE[0]);
+      });
+      it('should apply the search term to the full new-pattern scope', async () => {
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          { $set: { name: 'Needlepoint', nameSort: 'needlepoint' } },
+        );
+        await Patterns.updateAsync(
+          { _id: this.pattern2._id },
+          {
+            $set: {
+              name: 'Plain weave',
+              nameSort: 'plain weave',
+              holes: 2,
+              patternType: 'allTogether',
+            },
+          },
+        );
+
+        const mockContext = {
+          userId: this.currentUser._id,
+          ready: () => {},
+          added: () => {},
+          changed: () => {},
+          removed: () => {},
+        };
+        const handler = Meteor.server.publish_handlers['newPatterns'];
+        const cursor = await handler.call(mockContext, {
+          filterHoles: [4],
+          filterPatternTypes: ['individual'],
+          limit: 10,
+          searchTerm: 'NEEDLE',
+        });
+        const result = await cursor.fetchAsync();
+
+        assert.deepEqual(
+          result.map((pattern) => pattern._id),
+          [this.pattern1._id],
+        );
+      });
+      it('filters new patterns by the stored thread color count', async () => {
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          { $set: { threadColorCount: 1 } },
+        );
+        await Patterns.updateAsync(
+          { _id: this.pattern2._id },
+          { $set: { threadColorCount: 2 } },
+        );
+
+        const mockContext = {
+          userId: this.currentUser._id,
+          ready: () => {},
+          added: () => {},
+          changed: () => {},
+          removed: () => {},
+        };
+        const handler = Meteor.server.publish_handlers['newPatterns'];
+        const cursor = await handler.call(mockContext, {
+          filterMinColors: 2,
+          filterMaxColors: 2,
+          limit: 10,
+        });
+        const result = await cursor.fetchAsync();
+
+        assert.deepEqual(
+          result.map((pattern) => pattern._id),
+          [this.pattern2._id],
+        );
+      });
+    });
+    describe('publish userPatterns', () => {
+      it('searches only the requested user patterns', async () => {
+        const otherUser = await createUser({
+          username: 'other-user',
+          nameSort: 'other-user',
+          emails: [{ address: 'other-user@here.com', verified: true }],
+        });
+        const otherPublicPattern = await createPattern({
+          name: 'Other twill',
+          createdBy: otherUser._id,
+          isPublic: true,
+        });
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          {
+            $set: {
+              name: 'Twill pattern',
+              nameSort: 'twill pattern',
+            },
+          },
+        );
+        const addedDocs = [];
+        const mockContext = {
+          userId: this.currentUser._id,
+          ready: () => {},
+          added: (collection, id, fields) => {
+            addedDocs.push({ _id: id, ...fields });
+          },
+          changed: () => {},
+          removed: () => {},
+        };
+        const handler = Meteor.server.publish_handlers['userPatterns'];
+        await handler.call(mockContext, {
+          filterHoles: [4],
+          filterPatternTypes: ['individual'],
+          limit: 10,
+          searchTerm: 'TWILL',
+          userId: this.currentUser._id,
+        });
+
+        assert.deepEqual(
+          addedDocs.map((pattern) => pattern._id),
+          [this.pattern1._id],
+        );
+        assert.notInclude(
+          addedDocs.map((pattern) => pattern._id),
+          otherPublicPattern._id,
+        );
+      });
+      it('filters user patterns by the stored thread color count', async () => {
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          { $set: { threadColorCount: 1 } },
+        );
+        await Patterns.updateAsync(
+          { _id: this.pattern2._id },
+          { $set: { threadColorCount: 2 } },
+        );
+
+        const addedDocs = [];
+        const mockContext = {
+          userId: this.currentUser._id,
+          added: (collection, id) => addedDocs.push(id),
+          changed: () => {},
+          removed: () => {},
+          ready: () => {},
+        };
+        const handler = Meteor.server.publish_handlers['userPatterns'];
+        await handler.call(mockContext, {
+          filterMinColors: 2,
+          filterMaxColors: 2,
+          limit: 10,
+          userId: this.currentUser._id,
+        });
+
+        assert.deepEqual(addedDocs, [this.pattern2._id]);
       });
     });
     // /////////////////////////
@@ -1434,7 +1695,10 @@ if (Meteor.isServer) {
         };
 
         const handler2 = Meteor.server.publish_handlers['patterns'];
-        const cursor2 = handler2.call(mockContext2, { skip: 0, limit: 10 });
+        const cursor2 = await handler2.call(mockContext2, {
+          skip: 0,
+          limit: 10,
+        });
         const result2 = await cursor2.fetchAsync();
 
         assert.equal(result2.length, 1); // 1 pattern is published
@@ -1533,7 +1797,10 @@ if (Meteor.isServer) {
         };
 
         const handler2 = Meteor.server.publish_handlers['patterns'];
-        const cursor2 = handler2.call(mockContext2, { skip: 0, limit: 10 });
+        const cursor2 = await handler2.call(mockContext2, {
+          skip: 0,
+          limit: 10,
+        });
         const result2 = await cursor2.fetchAsync();
 
         assert.equal(result2.length, 2);

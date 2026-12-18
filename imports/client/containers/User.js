@@ -2,12 +2,13 @@
 
 import React, { PureComponent } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Col, Container, Row } from 'reactstrap';
+import { Button, Col, Container, Row, Spinner } from 'reactstrap';
 import { connect } from 'react-redux';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import store from '../modules/store';
 import {
+  getPatternCount,
   getIsLoading,
   setIsLoading,
   updatePatternCountUserId,
@@ -61,7 +62,7 @@ class User extends PureComponent {
   constructor(props) {
     super(props);
 
-    const { _id, dispatch } = props;
+    const { _id, dispatch, searchTerm } = props;
 
     this.state = {
       gotUser: false,
@@ -88,7 +89,7 @@ class User extends PureComponent {
 
     this.patternsRef = React.createRef();
 
-    dispatch(updatePatternCountUserId(_id));
+    dispatch(updatePatternCountUserId(_id, searchTerm));
   }
 
   componentDidMount() {
@@ -96,7 +97,7 @@ class User extends PureComponent {
   }
 
   componentDidUpdate(prevProps) {
-    const { _id, colorBookAdded, dispatch, user } = this.props;
+    const { _id, colorBookAdded, dispatch, searchTerm, user } = this.props;
     const { gotUser, isLoading } = this.state;
 
     // wait for user details to load
@@ -107,7 +108,10 @@ class User extends PureComponent {
     }
 
     if (gotUser && _id !== prevProps._id) {
-      dispatch(updatePatternCountUserId(_id));
+      dispatch(setIsLoading(true));
+      dispatch(updatePatternCountUserId(_id, searchTerm));
+    } else if (searchTerm !== prevProps.searchTerm) {
+      dispatch(getPatternCount(searchTerm));
     }
 
     // automatically select a new color book
@@ -299,6 +303,7 @@ class User extends PureComponent {
       currentPageNumber,
       dispatch,
       history,
+      isPatternsLoading,
       patterns,
       patternPreviews,
       patternCount,
@@ -312,21 +317,31 @@ class User extends PureComponent {
         {!showAddPatternForm && (
           <>
             <PatternFilterForm />
-            <PaginatedList
-              currentPageNumber={currentPageNumber}
-              dispatch={dispatch}
-              handlePaginationUpdate={() => {}}
-              history={history}
-              itemCount={patternCount}
-            >
-              <PatternList
+            {isPatternsLoading ? (
+              <div
+                aria-label='Loading patterns'
+                className='d-flex justify-content-center py-5'
+                role='status'
+              >
+                <Spinner color='secondary' />
+              </div>
+            ) : (
+              <PaginatedList
+                currentPageNumber={currentPageNumber}
                 dispatch={dispatch}
-                patternPreviews={patternPreviews}
-                patterns={patterns}
-                tags={tags}
-                users={[user]}
-              />
-            </PaginatedList>
+                handlePaginationUpdate={() => {}}
+                history={history}
+                itemCount={patternCount}
+              >
+                <PatternList
+                  dispatch={dispatch}
+                  patternPreviews={patternPreviews}
+                  patterns={patterns}
+                  tags={tags}
+                  users={[user]}
+                />
+              </PaginatedList>
+            )}
           </>
         )}
       </>
@@ -580,18 +595,24 @@ User.propTypes = {
   errors: PropTypes.objectOf(PropTypes.any).isRequired,
   // eslint doesn't realise the filters are used in Tracker
   filterIsTwistNeutral: PropTypes.bool,
+  filterHoles: PropTypes.arrayOf(PropTypes.number),
+  filterMaxColors: PropTypes.number,
   filterMaxTablets: PropTypes.number,
+  filterMinColors: PropTypes.number,
   filterMinTablets: PropTypes.number,
+  filterPatternTypes: PropTypes.arrayOf(PropTypes.string),
   filterWillRepeat: PropTypes.bool,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   isAuthenticated: PropTypes.bool.isRequired,
   isLoading: PropTypes.bool.isRequired,
+  isPatternsLoading: PropTypes.bool.isRequired,
   isVerified: PropTypes.bool.isRequired,
   itemsPerPage: PropTypes.number.isRequired,
   patternCount: PropTypes.number.isRequired,
   patternPreviews: PropTypes.arrayOf(PropTypes.any).isRequired,
   patterns: PropTypes.arrayOf(PropTypes.any).isRequired,
   patternsInSets: PropTypes.arrayOf(PropTypes.any).isRequired,
+  searchTerm: PropTypes.string.isRequired,
   sets: PropTypes.arrayOf(PropTypes.any).isRequired,
   tab: PropTypes.string.isRequired,
   tags: PropTypes.arrayOf(PropTypes.any).isRequired,
@@ -605,6 +626,7 @@ function mapStateToProps(state, ownProps) {
   let currentPageNumber = 1;
   const parsed = queryString.parse(ownProps.location.search);
   const page = parseInt(parsed.page, 10);
+  const searchTerm = typeof parsed.search === 'string' ? parsed.search : '';
 
   if (!Number.isNaN(page) && page > 0) {
     currentPageNumber = page;
@@ -612,8 +634,12 @@ function mapStateToProps(state, ownProps) {
 
   const {
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
   } = state.pattern;
 
@@ -625,8 +651,12 @@ function mapStateToProps(state, ownProps) {
     currentPageNumber, // read the url parameter to find the currentPage
     errors: state.errors,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
     isAuthenticated: getIsAuthenticated(state),
     isLoading: state.pattern.isLoading,
@@ -634,6 +664,7 @@ function mapStateToProps(state, ownProps) {
     itemsPerPage,
     pageSkip: (currentPageNumber - 1) * itemsPerPage,
     patternCount: state.pattern.patternCount,
+    searchTerm,
     tab: ownProps.match.params.tab || 'profile', // read the url parameter to choose the tab
   };
 }
@@ -643,11 +674,16 @@ const Tracker = withTracker((props) => {
     _id,
     dispatch,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
     itemsPerPage,
     pageSkip,
+    searchTerm,
     tab,
   } = props;
   const state = store.getState();
@@ -718,9 +754,14 @@ const Tracker = withTracker((props) => {
         'userPatterns',
         {
           filterIsTwistNeutral,
+          filterHoles,
+          filterMaxColors,
           filterMaxTablets,
+          filterMinColors,
           filterMinTablets,
+          filterPatternTypes,
           filterWillRepeat,
+          searchTerm,
           limit: itemsPerPage,
           skip: pageSkip,
           userId: _id,
@@ -750,7 +791,7 @@ const Tracker = withTracker((props) => {
       setTimeout(() => {
         dispatch(setIsLoading(false));
       }, 1);
-    } else if (!isLoading && !handle.ready()) {
+    } else if (!isLoading && !handle.ready() && tab !== 'patterns') {
       setTimeout(() => {
         dispatch(setIsLoading(true));
       }, 1);
@@ -769,6 +810,7 @@ const Tracker = withTracker((props) => {
         sort: { nameSort: 1 },
       },
     ).fetch(),
+    isPatternsLoading: tab === 'patterns' && !!handle && !handle.ready(),
     patterns,
     patternsInSets,
     patternPreviews: PatternPreviews.find().fetch(),

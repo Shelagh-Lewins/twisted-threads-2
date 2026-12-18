@@ -148,6 +148,33 @@ if (Meteor.isServer) {
         assert.equal(updated.threading[0][0], 3);
       });
 
+      it('refreshes the count after threading and palette color changes', async () => {
+        const { patternId } = this;
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editThreadingCell',
+            holesToSet: [0],
+            tablet: 0,
+            colorIndex: 1,
+          },
+        });
+        let updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.threadColorCount, 2);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'paletteColor',
+            colorHexValue: '#fbe158',
+            colorIndex: 1,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.threadColorCount, 1);
+      });
+
       it('replaceColorInThreading updates main pattern threading', async () => {
         const { patternId } = this;
 
@@ -206,6 +233,36 @@ if (Meteor.isServer) {
           assert.equal(updated.leftBorder.threading.length, 4);
           assert.deepEqual(updated.leftBorder.threading[0], [0, 0]);
           assert.equal(updated.leftBorder.orientations.length, 2);
+        });
+
+        it('refreshes the count when border tablets are added and removed', async () => {
+          const { brokenTwillPatternId } = this;
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'addLeftBorderTablets',
+              colorIndex: 0,
+              insertNTablets: 1,
+              insertTabletsAt: 0,
+            },
+          });
+          let updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.threadColorCount, 2);
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'removeLeftBorderTablet',
+              tablet: 0,
+            },
+          });
+          updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.threadColorCount, 1);
         });
 
         it('can extend an existing left border', async () => {

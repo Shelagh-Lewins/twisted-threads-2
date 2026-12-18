@@ -3,6 +3,7 @@ import {
   asyncForEach,
   checkUserCanCreatePattern,
   getPatternFilter,
+  getPatternSearchFilter,
   nonEmptyStringCheck,
   positiveIntegerCheck,
   setupDoubleFacedThreading,
@@ -36,6 +37,9 @@ import {
   DEFAULT_WEFT_COLOR,
 } from '../../imports/modules/parameters';
 import { getPatternPermissionQuery } from '../../imports/modules/permissionQueries';
+const { getPatternThreadColorCount } = require(
+  '../../imports/modules/threadColorCounts',
+);
 
 // the switch block in editPattern would be very messy otherwise
 /* eslint-disable no-case-declarations */
@@ -289,6 +293,10 @@ Meteor.methods({
       holes,
       isPublic: false,
       palette: DEFAULT_PALETTE,
+      threadColorCount: getPatternThreadColorCount({
+        palette: DEFAULT_PALETTE,
+        threading,
+      }),
       previewOrientation,
       orientations: setupOrientations({
         doubleFacedOrientations,
@@ -638,6 +646,12 @@ Meteor.methods({
         orientations,
         palette,
         patternDesign,
+        threadColorCount: getPatternThreadColorCount({
+          palette,
+          threading,
+          leftBorder,
+          rightBorder,
+        }),
         threading,
         weftColor,
       },
@@ -859,15 +873,25 @@ Meteor.methods({
       copyUpdate.rightBorder = pattern.rightBorder;
     }
 
+    copyUpdate.threadColorCount = getPatternThreadColorCount({
+      ...pattern,
+      ...copyUpdate,
+    });
+
     await Patterns.updateAsync({ _id: newPatternId }, { $set: copyUpdate });
 
     return newPatternId;
   },
   'pattern.getPatternCount': async function ({
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
     userId,
   }) {
     // required for pagination
@@ -880,12 +904,18 @@ Meteor.methods({
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
+    check(searchTerm, Match.Maybe(String));
     check(userId, Match.Maybe(String));
 
+    const patternSearchFilter = await getPatternSearchFilter(searchTerm);
     const tabletFilter = getPatternFilter({
       filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
       filterMaxTablets,
+      filterMinColors,
       filterMinTablets,
+      filterPatternTypes,
       filterWillRepeat,
     });
 
@@ -906,6 +936,7 @@ Meteor.methods({
           getPatternPermissionQuery(this.userId),
           { createdBy: userId },
           tabletFilter,
+          patternSearchFilter,
         ],
       }).countAsync();
     }
@@ -917,6 +948,7 @@ Meteor.methods({
           $or: [{ isPublic: { $eq: true } }, { createdBy: this.userId }],
         },
         tabletFilter,
+        patternSearchFilter,
       ],
     }).countAsync();
   },

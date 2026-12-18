@@ -6,6 +6,7 @@ import {
   getTotalPatternTablets,
   nonEmptyStringCheck,
   positiveIntegerCheck,
+  refreshPatternThreadColorCount,
   updateMultiplePublicSetsCount,
   updatePublicPatternsCountForSet,
   updatePublicPatternsCountForUser,
@@ -130,6 +131,11 @@ Meteor.methods({
     let toColorIndex;
 
     const update = {}; // builds the Mongo update
+    const updatePatternAndThreadColorCount = async (modifier, options) => {
+      const result = await Patterns.updateAsync({ _id }, modifier, options);
+      await refreshPatternThreadColorCount(_id);
+      return result;
+    };
 
     switch (type) {
       case 'editIsPublic':
@@ -886,6 +892,7 @@ Meteor.methods({
           );
         });
 
+        await refreshPatternThreadColorCount(_id);
         return;
 
       case 'addTablets':
@@ -1168,7 +1175,7 @@ Meteor.methods({
             break;
         }
 
-        return Patterns.updateAsync({ _id }, update, {
+        return updatePatternAndThreadColorCount(update, {
           bypassCollection2: true,
         }); // schema rejects the operation. This may be a bug in Simple Schema; I have logged in issue
 
@@ -1353,9 +1360,11 @@ Meteor.methods({
             break;
         }
 
-        return Patterns.updateAsync({ _id }, update2, {
+        const result = await Patterns.updateAsync({ _id }, update2, {
           bypassCollection2: true,
         });
+        await refreshPatternThreadColorCount(_id);
+        return result;
       // schema rejects the operation. This may be a bug in Simple Schema; I have logged in issue
 
       case 'paletteColor':
@@ -1389,8 +1398,7 @@ Meteor.methods({
           );
         }
         // update the value in the nested arrays
-        return Patterns.updateAsync(
-          { _id },
+        return updatePatternAndThreadColorCount(
           { $set: { [`palette.${colorIndex}`]: colorHexValue } },
         );
 
@@ -1620,8 +1628,7 @@ Meteor.methods({
             newIncludeInTwist.splice(insertTabletsAt, 0, true);
           }
 
-          return Patterns.updateAsync(
-            { _id },
+          return updatePatternAndThreadColorCount(
             {
               $set: {
                 [`${borderKey}.numberOfTablets`]: newBorderTablets,
@@ -1655,8 +1662,7 @@ Meteor.methods({
         }
         const borderIncludeInTwist = new Array(insertNTablets).fill(true);
 
-        return Patterns.updateAsync(
-          { _id },
+        return updatePatternAndThreadColorCount(
           {
             $set: {
               [borderKey]: {
@@ -1691,7 +1697,9 @@ Meteor.methods({
 
         if (newBorderTablets === 0) {
           // Remove the entire border
-          return Patterns.updateAsync({ _id }, { $unset: { [borderKey]: '' } });
+          return updatePatternAndThreadColorCount({
+            $unset: { [borderKey]: '' },
+          });
         }
 
         const newThreading = existingBorder.threading.map((holeRow) => {
@@ -1711,8 +1719,7 @@ Meteor.methods({
         const newIncludeInTwist = [...existingBorder.includeInTwist];
         newIncludeInTwist.splice(tablet, 1);
 
-        return Patterns.updateAsync(
-          { _id },
+        return updatePatternAndThreadColorCount(
           {
             $set: {
               [`${borderKey}.numberOfTablets`]: newBorderTablets,
@@ -1740,7 +1747,7 @@ Meteor.methods({
           setObj[`${borderKey}.threading.${holeIndex}.${tablet}`] = colorIndex;
         });
 
-        return Patterns.updateAsync({ _id }, { $set: setObj });
+        return updatePatternAndThreadColorCount({ $set: setObj });
       }
 
       case 'editBorderOrientation': {
@@ -1890,7 +1897,7 @@ Meteor.methods({
           return;
         }
 
-        return Patterns.updateAsync({ _id }, { $set: replaceUpdate });
+        return updatePatternAndThreadColorCount({ $set: replaceUpdate });
 
       default:
         throw new Meteor.Error(

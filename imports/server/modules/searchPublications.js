@@ -10,6 +10,7 @@ import {
   PatternPreviews,
   PatternImages,
 } from '/imports/modules/collection';
+import { escapeRegExp, getPatternSearchFilter } from './utils';
 import {
   getPatternPermissionQuery,
   getSetPermissionQuery,
@@ -17,10 +18,6 @@ import {
   getVisiblePatternIds,
 } from '/imports/modules/permissionQueries';
 import { NUMBER_OF_THUMBNAILS_IN_SET } from '../../modules/parameters';
-
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 Meteor.startup(async () => {
   try {
@@ -58,6 +55,10 @@ Meteor.startup(async () => {
     );
     await Patterns.rawCollection().createIndex(
       { numberOfTablets: 1 },
+      { background: true },
+    );
+    await Patterns.rawCollection().createIndex(
+      { threadColorCount: 1 },
       { background: true },
     );
     await Patterns.rawCollection().createIndex(
@@ -182,24 +183,10 @@ Meteor.publish('search.patterns', async function (searchTerm, limit = 20) {
   }
 
   const permission = getPatternPermissionQuery(this.userId);
-
-  const regex = new RegExp(escapeRegExp(trimmed), 'i');
-  const matchingTags = await Tags.find({
-    name: { $regex: regex },
-  }).fetchAsync();
-  const matchingTagNames = matchingTags.map((t) => t.name);
-
-  const searchConditions = [
-    { name: { $regex: regex } },
-    { nameSort: { $regex: regex } },
-  ];
-
-  if (matchingTagNames.length) {
-    searchConditions.push({ tags: { $in: matchingTagNames } });
-  }
+  const patternSearchFilter = await getPatternSearchFilter(trimmed);
 
   const selector = {
-    $and: [permission, { $or: searchConditions }],
+    $and: [permission, patternSearchFilter],
   };
 
   const fields = {

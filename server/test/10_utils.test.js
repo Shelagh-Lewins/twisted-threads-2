@@ -19,7 +19,46 @@ import expectedDoubleFacedThreading from './expectedDoubleFacedThreading.js';
 import expectedTwillThreading from './expectedTwillThreading.js';
 import sinon from 'sinon';
 
+const {
+  countThreadReferencesByPaletteIndex,
+  getPatternThreadColorCount,
+} = require('../../imports/modules/threadColorCounts');
+
 describe('utils.js basic unit tests', () => {
+  describe('thread color counts', () => {
+    it('shares reference counting and deduplicates normalized colors across borders', () => {
+      const threadCounts = countThreadReferencesByPaletteIndex([
+        [0, 0, 1, -1],
+        [2, 2],
+      ]);
+      const threadColorCount = getPatternThreadColorCount({
+        leftBorder: { threading: [[3]] },
+        palette: ['#abc', '#AABBCC', '#123456', '#ff0000', '#000000'],
+        rightBorder: { threading: [[3, -1]] },
+        threading: [[0, 0, 1, -1], [2, 2]],
+        weftColor: 4,
+      });
+
+      expect(threadCounts).to.deep.equal({
+        '-1': 1,
+        0: 2,
+        1: 1,
+        2: 2,
+      });
+      expect(threadColorCount).to.equal(3);
+    });
+
+    it('ignores empty holes and weft when no thread colors are referenced', () => {
+      expect(
+        getPatternThreadColorCount({
+          palette: ['#123456'],
+          threading: [[-1, -1]],
+          weftColor: 0,
+        }),
+      ).to.equal(0);
+    });
+  });
+
   describe('nonEmptyStringCheck', () => {
     it('should pass check for non-empty string', () => {
       expect(() => check('abc', utils.nonEmptyStringCheck)).to.not.throw();
@@ -807,6 +846,27 @@ describe('utils.js basic unit tests', () => {
           { numberOfTablets: { $lte: 10 } },
         ],
       });
+    });
+
+    it('should apply an inclusive minimum and maximum thread color count', () => {
+      const selector = utils.getPatternFilter({
+        filterMinColors: 2,
+        filterMaxColors: 2,
+      });
+      expect(selector).to.deep.equal({
+        $and: [
+          { numberOfTablets: { $gte: 1 } },
+          { numberOfTablets: { $lte: 100 } },
+          { threadColorCount: { $gte: 2 } },
+          { threadColorCount: { $lte: 2 } },
+        ],
+      });
+    });
+
+    it('rejects color-count filters outside the palette range', () => {
+      expect(() =>
+        utils.getPatternFilter({ filterMinColors: 17 }),
+      ).to.throw();
     });
 
     it('should clamp min and max tablets to allowed range', () => {

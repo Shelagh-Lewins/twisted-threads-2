@@ -16,6 +16,7 @@ import {
 } from '../../modules/parameters';
 import {
   getPatternFilter,
+  getPatternSearchFilter,
   nonEmptyStringCheck,
   positiveIntegerCheck,
 } from './utils';
@@ -126,11 +127,16 @@ const patternFields = {
 // All patterns
 Meteor.publish(
   'patterns',
-  function ({
+  async function ({
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
     skip = 0,
     limit,
   }) {
@@ -139,18 +145,26 @@ Meteor.publish(
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
+    check(searchTerm, Match.Maybe(String));
     check(limit, positiveIntegerCheck);
     check(skip, positiveIntegerCheck);
+
+    const patternSearchFilter = await getPatternSearchFilter(searchTerm);
 
     return Patterns.find(
       {
         $and: [
           getPatternFilter({
             filterIsTwistNeutral,
+            filterHoles,
+            filterMaxColors,
             filterMaxTablets,
+            filterMinColors,
             filterMinTablets,
+            filterPatternTypes,
             filterWillRepeat,
           }),
+          patternSearchFilter,
           getPatternPermissionQuery(this.userId),
         ],
       },
@@ -231,11 +245,16 @@ Meteor.publish('myPatternsPreview', function () {
 // returns all patterns, but sorted by creation date
 Meteor.publish(
   'newPatterns',
-  function ({
+  async function ({
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
     skip = 0,
     limit,
   }) {
@@ -244,18 +263,26 @@ Meteor.publish(
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
+    check(searchTerm, Match.Maybe(String));
     check(limit, positiveIntegerCheck);
     check(skip, positiveIntegerCheck);
+
+    const patternSearchFilter = await getPatternSearchFilter(searchTerm);
 
     const patternsToPublish = Patterns.find(
       {
         $and: [
           getPatternFilter({
             filterIsTwistNeutral,
+            filterHoles,
+            filterMaxColors,
             filterMaxTablets,
+            filterMinColors,
             filterMinTablets,
+            filterPatternTypes,
             filterWillRepeat,
           }),
+          patternSearchFilter,
           getPatternPermissionQuery(this.userId),
         ],
       },
@@ -288,11 +315,16 @@ Meteor.publish('newPatternsPreview', function () {
 // patterns cretaed by a user
 Meteor.publish(
   'userPatterns',
-  function ({
+  async function ({
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
     skip = 0,
     limit,
     userId,
@@ -302,21 +334,28 @@ Meteor.publish(
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
+    check(searchTerm, Match.Maybe(String));
     check(limit, positiveIntegerCheck);
     check(skip, positiveIntegerCheck);
     check(userId, nonEmptyStringCheck);
 
     const self = this;
+    const patternSearchFilter = await getPatternSearchFilter(searchTerm);
 
-    const myCursor = Patterns.find(
+    const patternsToPublish = await Patterns.find(
       {
         $and: [
           getPatternFilter({
             filterIsTwistNeutral,
+            filterHoles,
+            filterMaxColors,
             filterMaxTablets,
+            filterMinColors,
             filterMinTablets,
+            filterPatternTypes,
             filterWillRepeat,
           }),
+          patternSearchFilter,
           { createdBy: userId },
           getPatternPermissionQuery(this.userId),
         ],
@@ -327,10 +366,10 @@ Meteor.publish(
         skip,
         limit,
       },
-    );
+    ).fetchAsync();
 
     // this is a hack to differentiate paginated list data from (for example) patterns loaded as part of Set data. Stopping the patternsById subscription does not remove the patterns from Minimongo and I can't work out why, so the client needs a way to filter data for pages.
-    myCursor.forEach((pattern) => {
+    patternsToPublish.forEach((pattern) => {
       // eslint-disable-next-line no-param-reassign
       pattern.pagesData = true;
       self.added('patterns', pattern._id, pattern);

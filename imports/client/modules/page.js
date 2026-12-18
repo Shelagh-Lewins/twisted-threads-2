@@ -1,4 +1,5 @@
 import { ALLOWED_ITEMS_PER_PAGE } from '../../modules/parameters';
+import queryString from 'query-string';
 import * as updeepModule from 'updeep';
 const updeep = updeepModule.default || updeepModule;
 
@@ -23,9 +24,14 @@ export function setItemsPerPage(value) {
 }
 
 export const changePage = (newPageNumber, history) => (dispatch) => {
-  const url = `?page=${newPageNumber + 1}`;
+  const query = queryString.parse(history.location.search);
+  query.page = newPageNumber + 1;
 
-  history.push(url);
+  history.push({
+    pathname: history.location.pathname,
+    search: `?${queryString.stringify(query)}`,
+    hash: history.location.hash,
+  });
 };
 
 export function setPatternForSetsList(patternId) {

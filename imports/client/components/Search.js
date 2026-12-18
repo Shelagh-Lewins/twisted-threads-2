@@ -134,7 +134,7 @@ class Search extends PureComponent {
   };
 
   onSelect = (value) => {
-    const { dispatch, history } = this.props;
+    const { dispatch, history, searchTerm } = this.props;
 
     const { __originalId: _id, type } = value;
     let url;
@@ -153,6 +153,11 @@ class Search extends PureComponent {
       case 'set':
         this.toggleOpen();
         url = `/set/${_id}`;
+        break;
+
+      case 'searchAllPatterns':
+        this.toggleOpen();
+        url = `/all-patterns?search=${encodeURIComponent(searchTerm.trim())}`;
         break;
 
       case 'showMorePatterns':
@@ -240,6 +245,9 @@ class Search extends PureComponent {
           break;
         case 'set':
           text = 'Sets';
+          break;
+        case 'noSearchResults':
+          text = 'Results';
           break;
         default:
           text = '';
@@ -430,6 +438,25 @@ class Search extends PureComponent {
             </span>
           );
           break;
+        case 'searchAllPatterns':
+          element = (
+            <span className='show-more-patterns'>
+              <FontAwesomeIcon
+                icon={['fas', 'search']}
+                style={{ color: iconColors.default }}
+                size='1x'
+              />
+              Search all patterns for &quot;{name}&quot;
+            </span>
+          );
+          break;
+        case 'noSearchResults':
+          element = (
+            <span className='show-more-patterns'>
+              No patterns, users, or sets match this search.
+            </span>
+          );
+          break;
         default:
           element = <span className='default'>{name}</span>;
           break;
@@ -456,7 +483,9 @@ class Search extends PureComponent {
         <Combobox
           busy={isSearching}
           data={searchResults}
-          groupBy={(item) => item.type}
+          groupBy={(item) =>
+            item.type === 'searchAllPatterns' ? 'pattern' : item.type
+          }
           renderListGroup={GroupHeading}
           renderListItem={ListItem}
           messages={{
@@ -494,6 +523,7 @@ const Tracker = withTracker(({ dispatch }) => {
 
   const state = store.getState();
   const searchTerm = getSearchTerm(state);
+  const isSearching = state.search.isSearching;
   const patternSearchLimit = getPatternSearchLimit(state);
   const userSearchLimit = getUserSearchLimit(state);
   const setSearchLimit = getSetSearchLimit(state);
@@ -609,15 +639,45 @@ const Tracker = withTracker(({ dispatch }) => {
   }
   Search.updateMe.set('false');
 
+  const searchActions = searchTerm.trim()
+    ? [
+        {
+          _id: 'search-all-patterns',
+          name: searchTerm.trim(),
+          type: 'searchAllPatterns',
+        },
+      ]
+    : [];
+  const noSearchResults =
+    searchTerm.trim() &&
+    !isSearching &&
+    patternsResults.length === 0 &&
+    usersResults.length === 0 &&
+    setsResults.length === 0
+      ? [
+          {
+            _id: 'search-no-results',
+            name: 'No matches',
+            type: 'noSearchResults',
+          },
+        ]
+      : [];
+
   // Only fetch patternPreviews for all patterns needed for both patterns and sets
   const patternPreviews = PatternPreviews.find({
     patternId: { $in: allPatternIds },
   }).fetch();
 
   return {
-    searchResults: patternsResults.concat(usersResults).concat(setsResults),
+    searchResults: searchActions
+      .concat(patternsResults)
+      .concat(usersResults)
+      .concat(setsResults)
+      .concat(noSearchResults),
     hasSearchTerm: !!searchTerm,
+    isSearching,
     patternPreviews,
+    searchTerm,
   };
 })(Search);
 

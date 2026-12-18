@@ -28,6 +28,7 @@ import {
   DEFAULT_DIRECTION,
   DEFAULT_NUMBER_OF_TURNS,
   DEFAULT_ORIENTATION,
+  DEFAULT_PALETTE,
   DOUBLE_FACED_FOREGROUND,
   DOUBLE_FACED_BACKGROUND,
   DOUBLE_FACED_THREADING,
@@ -39,6 +40,9 @@ import newPatternFromFile from './newPatternFromFile';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
 import filenamify from 'filenamify';
 import * as updeepModule from 'updeep';
+const { countThreadReferencesByPaletteIndex } = require(
+  '../../modules/threadColorCounts',
+);
 const updeep = updeepModule.default || updeepModule;
 
 /* eslint-disable no-case-declarations */
@@ -114,10 +118,14 @@ export const UPDATE_ADD_TABLETS = 'UPDATE_ADD_TABLETS';
 export const UPDATE_REMOVE_TABLET = 'UPDATE_REMOVE_TABLET';
 
 export const SET_FILTER_IS_TWIST_NEUTRAL = 'SET_FILTER_IS_TWIST_NEUTRAL';
+export const SET_FILTER_MAX_COLORS = 'SET_FILTER_MAX_COLORS';
+export const SET_FILTER_MIN_COLORS = 'SET_FILTER_MIN_COLORS';
 export const SET_FILTER_MAX_TABLETS = 'SET_FILTER_MAX_TABLETS';
 export const SET_FILTER_MIN_TABLETS = 'SET_FILTER_MIN_TABLETS';
 export const SET_FILTER_WILL_REPEAT = 'SET_FILTER_WILL_REPEAT';
-export const REMOVE_TABLET_FILTER = 'REMOVE_TABLET_FILTER';
+export const SET_FILTER_HOLES = 'SET_FILTER_HOLES';
+export const SET_FILTER_PATTERN_TYPES = 'SET_FILTER_PATTERN_TYPES';
+export const REMOVE_PATTERN_FILTERS = 'REMOVE_PATTERN_FILTERS';
 
 // tracking aids
 export const SET_SHOW_TABLET_GUIDES = 'SET_SHOW_TABLET_GUIDES';
@@ -145,11 +153,15 @@ export function setPatternCount(patternCount) {
 }
 
 // use this function when the userId hasn't changed, just the number of tablets, e.g. filters
-export const getPatternCount = () => (dispatch, getState) => {
+export const getPatternCount = (searchTerm) => (dispatch, getState) => {
   const {
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
     patternCountUserId,
   } = getState().pattern;
@@ -158,9 +170,14 @@ export const getPatternCount = () => (dispatch, getState) => {
     'pattern.getPatternCount',
     {
       filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
       filterMaxTablets,
+      filterMinColors,
       filterMinTablets,
+      filterPatternTypes,
       filterWillRepeat,
+      searchTerm,
       userId: patternCountUserId,
     },
     (error, result) => {
@@ -174,36 +191,46 @@ export const getPatternCount = () => (dispatch, getState) => {
 };
 
 // User.js needs to set pattern count immediately
-export const updatePatternCountUserId = (userId) => (dispatch, getState) => {
-  const {
-    filterIsTwistNeutral,
-    filterMaxTablets,
-    filterMinTablets,
-    filterWillRepeat,
-  } = getState().pattern;
-
-  // better to show no pagination briefly than pagination from previous page
-  dispatch(setPatternCount(0));
-  dispatch(setPatternCountUserId(userId));
-
-  Meteor.call(
-    'pattern.getPatternCount',
-    {
+export const updatePatternCountUserId = (userId, searchTerm) =>
+  (dispatch, getState) => {
+    const {
       filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
       filterMaxTablets,
+      filterMinColors,
       filterMinTablets,
+      filterPatternTypes,
       filterWillRepeat,
-      userId,
-    },
-    (error, result) => {
-      if (error) {
-        return dispatch(logErrors({ 'update pattern count': error.reason }));
-      }
+    } = getState().pattern;
 
-      dispatch(setPatternCount(result));
-    },
-  );
-};
+    // better to show no pagination briefly than pagination from previous page
+    dispatch(setPatternCount(0));
+    dispatch(setPatternCountUserId(userId));
+
+    Meteor.call(
+      'pattern.getPatternCount',
+      {
+        filterIsTwistNeutral,
+        filterHoles,
+        filterMaxColors,
+        filterMaxTablets,
+        filterMinColors,
+        filterMinTablets,
+        filterPatternTypes,
+        filterWillRepeat,
+        searchTerm,
+        userId,
+      },
+      (error, result) => {
+        if (error) {
+          return dispatch(logErrors({ 'update pattern count': error.reason }));
+        }
+
+        dispatch(setPatternCount(result));
+      },
+    );
+  };
 
 // waiting for data subscription to be ready
 export function setIsLoading(isLoading) {
@@ -712,16 +739,9 @@ export const getFlatThreading = createSelector(
   ],
 );
 
-export const getThreadCounts = createSelector(getFlatThreading, (threading) =>
-  threading.reduce((accumulator, currentValue) => {
-    if (typeof accumulator[currentValue] === 'undefined') {
-      accumulator[currentValue] = 1;
-    } else {
-      accumulator[currentValue] += 1;
-    }
-
-    return accumulator;
-  }, {}),
+export const getThreadCounts = createSelector(
+  getFlatThreading,
+  countThreadReferencesByPaletteIndex,
 );
 
 export const getTotalThreads = createSelector(getThreadCounts, (threadCounts) =>
@@ -2147,10 +2167,10 @@ export function setFilterIsTwistNeutral(isTwistNeutral) {
   };
 }
 
-export function updateFilterIsTwistNeutral(isTwistNeutral) {
+export function updateFilterIsTwistNeutral(isTwistNeutral, searchTerm) {
   return (dispatch) => {
     dispatch(setFilterIsTwistNeutral(isTwistNeutral));
-    dispatch(getPatternCount());
+    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2161,10 +2181,38 @@ export function setFilterWillRepeat(willRepeat) {
   };
 }
 
-export function updateFilterWillRepeat(willRepeat) {
+export function updateFilterWillRepeat(willRepeat, searchTerm) {
   return (dispatch) => {
     dispatch(setFilterWillRepeat(willRepeat));
-    dispatch(getPatternCount());
+    dispatch(getPatternCount(searchTerm));
+  };
+}
+
+export function setFilterHoles(holes) {
+  return {
+    type: SET_FILTER_HOLES,
+    payload: holes,
+  };
+}
+
+export function updateFilterHoles(holes, searchTerm) {
+  return (dispatch) => {
+    dispatch(setFilterHoles(holes));
+    dispatch(getPatternCount(searchTerm));
+  };
+}
+
+export function setFilterPatternTypes(patternTypes) {
+  return {
+    type: SET_FILTER_PATTERN_TYPES,
+    payload: patternTypes,
+  };
+}
+
+export function updateFilterPatternTypes(patternTypes, searchTerm) {
+  return (dispatch) => {
+    dispatch(setFilterPatternTypes(patternTypes));
+    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2177,7 +2225,32 @@ export function setFilterMaxTablets(maxTablets) {
   };
 }
 
-export function updateFilterMaxTablets(maxTablets) {
+export function setFilterMaxColors(maxColors) {
+  return {
+    type: SET_FILTER_MAX_COLORS,
+    payload: maxColors,
+  };
+}
+
+export function updateFilterMaxColors(maxColors, searchTerm) {
+  return (dispatch) => {
+    const value = maxColors === '' ? undefined : Number(maxColors);
+
+    if (
+      value !== undefined &&
+      (!Number.isInteger(value) ||
+        value < 0 ||
+        value > DEFAULT_PALETTE.length)
+    ) {
+      return;
+    }
+
+    dispatch(setFilterMaxColors(value));
+    dispatch(getPatternCount(searchTerm));
+  };
+}
+
+export function updateFilterMaxTablets(maxTablets, searchTerm) {
   return (dispatch, getState) => {
     const value = parseFloat(maxTablets, 10);
 
@@ -2191,7 +2264,32 @@ export function updateFilterMaxTablets(maxTablets) {
     }
 
     dispatch(setFilterMaxTablets(value));
-    dispatch(getPatternCount());
+    dispatch(getPatternCount(searchTerm));
+  };
+}
+
+export function setFilterMinColors(minColors) {
+  return {
+    type: SET_FILTER_MIN_COLORS,
+    payload: minColors,
+  };
+}
+
+export function updateFilterMinColors(minColors, searchTerm) {
+  return (dispatch) => {
+    const value = minColors === '' ? undefined : Number(minColors);
+
+    if (
+      value !== undefined &&
+      (!Number.isInteger(value) ||
+        value < 0 ||
+        value > DEFAULT_PALETTE.length)
+    ) {
+      return;
+    }
+
+    dispatch(setFilterMinColors(value));
+    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2202,7 +2300,7 @@ export function setFilterMinTablets(minTablets) {
   };
 }
 
-export function updateFilterMinTablets(minTablets) {
+export function updateFilterMinTablets(minTablets, searchTerm) {
   return (dispatch, getState) => {
     const value = parseFloat(minTablets, 10);
 
@@ -2216,24 +2314,30 @@ export function updateFilterMinTablets(minTablets) {
     }
 
     dispatch(setFilterMinTablets(value));
-    dispatch(getPatternCount());
+    dispatch(getPatternCount(searchTerm));
   };
 }
 
-export function removeTabletFilter() {
+export function removePatternFilters() {
   return {
-    type: REMOVE_TABLET_FILTER,
+    type: REMOVE_PATTERN_FILTERS,
     payload: {
-      maxTablets: undefined,
-      minTablets: undefined,
+      filterIsTwistNeutral: false,
+      filterHoles: [],
+      maxColors: null,
+      maxTablets: null,
+      minColors: null,
+      minTablets: null,
+      filterPatternTypes: [],
+      filterWillRepeat: false,
     },
   };
 }
 
-export function updateFilterRemove() {
+export function updateFilterRemove(searchTerm) {
   return (dispatch) => {
-    dispatch(removeTabletFilter());
-    dispatch(getPatternCount());
+    dispatch(removePatternFilters());
+    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2302,8 +2406,12 @@ const initialPatternState = {
   createdBy: '',
   error: null,
   filterIsTwistNeutral: false,
+  filterHoles: [],
+  filterMaxColors: undefined,
   filterMaxTablets: undefined,
+  filterMinColors: undefined,
   filterMinTablets: undefined,
+  filterPatternTypes: [],
   filterWillRepeat: false,
   holes: 0,
   isEditingThreading: false,
@@ -3968,6 +4076,22 @@ export default function pattern(state = initialPatternState, action) {
       return updeep({ filterIsTwistNeutral: action.payload }, state);
     }
 
+    case SET_FILTER_HOLES: {
+      return updeep({ filterHoles: action.payload }, state);
+    }
+
+    case SET_FILTER_PATTERN_TYPES: {
+      return updeep({ filterPatternTypes: action.payload }, state);
+    }
+
+    case SET_FILTER_MAX_COLORS: {
+      return updeep({ filterMaxColors: action.payload }, state);
+    }
+
+    case SET_FILTER_MIN_COLORS: {
+      return updeep({ filterMinColors: action.payload }, state);
+    }
+
     case SET_FILTER_MAX_TABLETS: {
       return updeep({ filterMaxTablets: action.payload }, state);
     }
@@ -3980,8 +4104,20 @@ export default function pattern(state = initialPatternState, action) {
       return updeep({ filterWillRepeat: action.payload }, state);
     }
 
-    case REMOVE_TABLET_FILTER: {
-      return updeep({ filterMaxTablets: null, filterMinTablets: null }, state);
+    case REMOVE_PATTERN_FILTERS: {
+      return updeep(
+        {
+          filterIsTwistNeutral: action.payload.filterIsTwistNeutral,
+          filterHoles: action.payload.filterHoles,
+          filterMaxColors: action.payload.maxColors,
+          filterMaxTablets: action.payload.maxTablets,
+          filterMinColors: action.payload.minColors,
+          filterMinTablets: action.payload.minTablets,
+          filterPatternTypes: action.payload.filterPatternTypes,
+          filterWillRepeat: action.payload.filterWillRepeat,
+        },
+        state,
+      );
     }
 
     case REPLACE_COLOR_IN_THREADING: {

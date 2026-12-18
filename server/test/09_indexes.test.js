@@ -61,6 +61,10 @@ if (Meteor.isServer) {
         hasIndex(patternsInfo, 'tags') || hasIndex(patternsInfo, 'tags_'),
         'Patterns should have tags index',
       );
+      assert.isTrue(
+        hasIndex(patternsInfo, 'threadColorCount'),
+        'Patterns should have threadColorCount index',
+      );
 
       // Verify critical compound indexes for query performance
       assert.isTrue(
