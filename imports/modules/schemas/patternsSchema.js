@@ -30,6 +30,16 @@ const PatternsSchema = new SimpleSchema({
     label: 'Hole handedness',
     optional: true,
   },
+  hasIdlePicks: {
+    type: Boolean,
+    label: 'Pattern contains idle picks',
+    optional: true,
+  },
+  hasMissedHole: {
+    type: Boolean,
+    label: 'Pattern contains a missed hole',
+    optional: true,
+  },
   holes: {
     type: SimpleSchema.Integer,
     label: 'Number of holes',

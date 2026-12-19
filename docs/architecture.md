@@ -91,23 +91,33 @@ images, search, and sets). Redux Thunk handles asynchronous action flows.
   and pattern types from `ALLOWED_PATTERN_TYPES`. Empty selections mean no
   restriction. Keep these selectors in `getPatternFilter` so all list
   publications and the count method stay aligned.
+- Missed-hole and idle-pick filters use the derived `hasMissedHole` and
+  `hasIdlePicks` fields. A missed hole is any `-1` thread index in the main
+  threading or either border; an idle pick is any stored weaving instruction
+  with `numberOfTurns === 0` in the main chart or either border.
 - The colour-count range filter uses the stored `threadColorCount` field rather
   than recalculating colours during searches. Shared thread-reference counting
   is in `imports/modules/threadColorCounts.js`; it includes main and border
   threading, excludes empty holes and weft, and counts normalized palette hex
-  values once. Pattern writes keep the derived field current. The range is
-  applied by the same server selector as the other list filters.
+  values once. Pattern details use the same normalized-hex summary to aggregate
+  thread counts when duplicate palette entries have the same colour. Pattern
+  loading replaces malformed or missing palette colours with black in Redux,
+  reports each palette index and original value, and leaves saved pattern data
+  unchanged. Black is also used when counting those references. Pattern writes
+  keep the derived search fields current. The range is applied by the same
+  server selector as the other list filters.
 
 ## Thread color count backfill
 
-Existing patterns need a one-time backfill before the colour-count filter can
-return complete results. The script
-`.scripts/backfillThreadColorCount.sh` invokes `mongosh`, loads the same shared
-count helper used by Thread Counts, and processes patterns with a cursor and
-bounded `bulkWrite` batches. It does not run on app startup or during search.
-It is safe to run in dry-run mode first, and live writes require both `--apply`
-and `--confirm-live`. The script only fills patterns whose field is missing
-and can be rerun to finish an interrupted migration. Install MongoDB Shell
+Existing patterns need a one-time backfill before the colour-count, missed-hole,
+and idle-pick filters can return complete results. The script
+`.scripts/backfillThreadColorCount.sh` invokes `mongosh`, loads the shared
+derived-field helpers, and processes patterns with a cursor and bounded
+`bulkWrite` batches. It does not run on app startup or during search. It is
+safe to run in dry-run mode first, and live writes require both `--apply` and
+`--confirm-live`. The script recalculates all three derived fields for every
+pattern, updates only missing or incorrect values, and can be rerun to finish
+an interrupted migration or repair stale fields. Install MongoDB Shell
 (`mongosh`) on the local machine before running it.
 
 Set `MONGODB_URI` and `MONGODB_DATABASE` in the shell, then test against the

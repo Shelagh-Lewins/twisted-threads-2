@@ -128,6 +128,8 @@ const patternFields = {
 Meteor.publish(
   'patterns',
   async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -141,6 +143,8 @@ Meteor.publish(
     limit,
   }) {
     // this needs to return the same number of patterns as the getPatternCount method, for pagination
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
@@ -155,6 +159,8 @@ Meteor.publish(
       {
         $and: [
           getPatternFilter({
+            filterHasIdlePicks,
+            filterHasMissedHole,
             filterIsTwistNeutral,
             filterHoles,
             filterMaxColors,
@@ -246,6 +252,8 @@ Meteor.publish('myPatternsPreview', function () {
 Meteor.publish(
   'newPatterns',
   async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -259,6 +267,8 @@ Meteor.publish(
     limit,
   }) {
     // this needs to return the same number of patterns as the getPatternCount method, for pagination
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
@@ -273,6 +283,8 @@ Meteor.publish(
       {
         $and: [
           getPatternFilter({
+            filterHasIdlePicks,
+            filterHasMissedHole,
             filterIsTwistNeutral,
             filterHoles,
             filterMaxColors,
@@ -316,6 +328,8 @@ Meteor.publish('newPatternsPreview', function () {
 Meteor.publish(
   'userPatterns',
   async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -330,6 +344,8 @@ Meteor.publish(
     userId,
   }) {
     // this needs to return the same number of patterns as the getPatternCount method, for pagination
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
@@ -346,6 +362,8 @@ Meteor.publish(
       {
         $and: [
           getPatternFilter({
+            filterHasIdlePicks,
+            filterHasMissedHole,
             filterIsTwistNeutral,
             filterHoles,
             filterMaxColors,

@@ -133,6 +133,8 @@ NewPatterns.propTypes = {
   dispatch: PropTypes.func.isRequired,
   errors: PropTypes.objectOf(PropTypes.any).isRequired,
   // eslint doesn't realise the filters are used in Tracker
+  filterHasIdlePicks: PropTypes.bool,
+  filterHasMissedHole: PropTypes.bool,
   filterIsTwistNeutral: PropTypes.bool,
   filterHoles: PropTypes.arrayOf(PropTypes.number),
   filterMaxColors: PropTypes.number,
@@ -166,6 +168,8 @@ function mapStateToProps(state, ownProps) {
   }
 
   const {
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -179,6 +183,8 @@ function mapStateToProps(state, ownProps) {
   return {
     currentPageNumber: currentPageNumber, // read the url parameter to find the currentPage
     errors: state.errors,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -198,6 +204,8 @@ function mapStateToProps(state, ownProps) {
 const Tracker = withTracker((props) => {
   const {
     dispatch,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -227,6 +235,8 @@ const Tracker = withTracker((props) => {
   const handle = Meteor.subscribe(
     'newPatterns',
     {
+      filterHasIdlePicks,
+      filterHasMissedHole,
       filterIsTwistNeutral,
       filterHoles,
       filterMaxColors,

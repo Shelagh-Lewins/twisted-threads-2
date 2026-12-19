@@ -62,6 +62,14 @@ Meteor.startup(async () => {
       { background: true },
     );
     await Patterns.rawCollection().createIndex(
+      { hasMissedHole: 1 },
+      { background: true },
+    );
+    await Patterns.rawCollection().createIndex(
+      { hasIdlePicks: 1 },
+      { background: true },
+    );
+    await Patterns.rawCollection().createIndex(
       { sets: 1 },
       { background: true },
     );

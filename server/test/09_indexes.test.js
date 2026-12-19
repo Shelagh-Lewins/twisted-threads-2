@@ -65,6 +65,14 @@ if (Meteor.isServer) {
         hasIndex(patternsInfo, 'threadColorCount'),
         'Patterns should have threadColorCount index',
       );
+      assert.isTrue(
+        hasIndex(patternsInfo, 'hasMissedHole'),
+        'Patterns should have hasMissedHole index',
+      );
+      assert.isTrue(
+        hasIndex(patternsInfo, 'hasIdlePicks'),
+        'Patterns should have hasIdlePicks index',
+      );
 
       // Verify critical compound indexes for query performance
       assert.isTrue(

@@ -175,6 +175,50 @@ if (Meteor.isServer) {
         assert.equal(updated.threadColorCount, 1);
       });
 
+      it('refreshes missed-hole and idle-pick flags after chart edits', async () => {
+        const { patternId } = this;
+
+        let updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasMissedHole, false);
+        assert.equal(updated.hasIdlePicks, false);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editThreadingCell',
+            holesToSet: [0],
+            tablet: 0,
+            colorIndex: -1,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasMissedHole, true);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 0,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, true);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 1,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, false);
+      });
+
       it('replaceColorInThreading updates main pattern threading', async () => {
         const { patternId } = this;
 

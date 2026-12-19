@@ -8,11 +8,9 @@ function flattenThreading(threading, flattened) {
   }
 }
 
-function normalizeHexColor(color, paletteIndex) {
+function normalizeHexColor(color) {
   if (typeof color !== 'string') {
-    throw new Error(
-      'Pattern references invalid palette color at index ' + paletteIndex,
-    );
+    return '#000000';
   }
 
   var normalized = color.trim().toLowerCase();
@@ -28,12 +26,55 @@ function normalizeHexColor(color, paletteIndex) {
   }
 
   if (!/^#[0-9a-f]{6}$/.test(normalized)) {
-    throw new Error(
-      'Pattern references invalid palette color at index ' + paletteIndex,
-    );
+    return '#000000';
   }
 
   return normalized;
+}
+
+function describePaletteColor(color) {
+  if (typeof color === 'undefined') {
+    return 'missing';
+  }
+
+  if (typeof color === 'string') {
+    return JSON.stringify(color);
+  }
+
+  return JSON.stringify(color) || String(color);
+}
+
+function isValidHexColor(color) {
+  return (
+    typeof color === 'string' &&
+    /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim())
+  );
+}
+
+function normalizePaletteWithReport(palette) {
+  if (!Array.isArray(palette)) {
+    return { palette: [], repairs: [] };
+  }
+
+  var repairs = [];
+  var normalizedPalette = Array.from(palette, (color, index) => {
+    var normalized = normalizeHexColor(color);
+    if (!isValidHexColor(color)) {
+      repairs.push({
+        index,
+        originalValue: describePaletteColor(color),
+        replacement: '#000000',
+      });
+    }
+
+    return normalized;
+  });
+
+  return { palette: normalizedPalette, repairs };
+}
+
+function normalizePalette(palette) {
+  return normalizePaletteWithReport(palette).palette;
 }
 
 function countThreadReferencesByPaletteIndex(threading) {
@@ -48,30 +89,46 @@ function countThreadReferencesByPaletteIndex(threading) {
   return counts;
 }
 
-function getPatternThreadColorCount(pattern) {
-  var threadCounts = countThreadReferencesByPaletteIndex([
-    pattern.threading || [],
-    (pattern.leftBorder && pattern.leftBorder.threading) || [],
-    (pattern.rightBorder && pattern.rightBorder.threading) || [],
-  ]);
-  var distinctColors = {};
-
+function getThreadColorSummaryByPaletteIndex(threadCounts, palette) {
+  var threadCountsByHex = {};
   Object.keys(threadCounts).forEach((index) => {
     var paletteIndex = Number(index);
     if (!Number.isInteger(paletteIndex) || paletteIndex < 0) {
       return;
     }
 
-    var color = pattern.palette && pattern.palette[paletteIndex];
-    distinctColors[normalizeHexColor(color, paletteIndex)] = true;
+    var color = normalizeHexColor(palette && palette[paletteIndex]);
+    threadCountsByHex[color] =
+      (threadCountsByHex[color] || 0) + threadCounts[index];
   });
 
-  return Object.keys(distinctColors).length;
+  return Object.keys(threadCountsByHex).map((hex) => ({
+    hex,
+    threadCount: threadCountsByHex[hex],
+  }));
+}
+
+function getPatternThreadColorSummary(pattern) {
+  var threadCounts = countThreadReferencesByPaletteIndex([
+    pattern.threading || [],
+    (pattern.leftBorder && pattern.leftBorder.threading) || [],
+    (pattern.rightBorder && pattern.rightBorder.threading) || [],
+  ]);
+
+  return getThreadColorSummaryByPaletteIndex(threadCounts, pattern.palette);
+}
+
+function getPatternThreadColorCount(pattern) {
+  return getPatternThreadColorSummary(pattern).length;
 }
 
 ThreadColorCounts = {
   countThreadReferencesByPaletteIndex,
   getPatternThreadColorCount,
+  getPatternThreadColorSummary,
+  getThreadColorSummaryByPaletteIndex,
+  normalizePalette,
+  normalizePaletteWithReport,
 };
 
 if (typeof module !== 'undefined' && module.exports) {

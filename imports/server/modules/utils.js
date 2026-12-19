@@ -24,6 +24,7 @@ import {
 } from '../../modules/parameters';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
 const { getPatternThreadColorCount } = require('../../modules/threadColorCounts');
+const { getPatternSearchFeatures } = require('../../modules/patternSearchFeatures');
 
 const moment = require('moment');
 
@@ -150,22 +151,32 @@ export const getTotalPatternTablets = (pattern) =>
   pattern.numberOfTablets +
   (pattern.rightBorder?.numberOfTablets ?? 0);
 
-export const refreshPatternThreadColorCount = async (_id) => {
+export const refreshPatternDerivedFields = async (_id) => {
   const pattern = await Patterns.findOneAsync({ _id });
 
   if (!pattern) {
     throw new Meteor.Error(
-      'refresh-pattern-thread-color-count-not-found',
-      'Unable to update thread colour count because the pattern was not found',
+      'refresh-pattern-derived-fields-not-found',
+      'Unable to update derived pattern fields because the pattern was not found',
     );
   }
 
   const threadColorCount = getPatternThreadColorCount(pattern);
-  if (pattern.threadColorCount !== threadColorCount) {
-    await Patterns.updateAsync({ _id }, { $set: { threadColorCount } });
+  const searchFeatures = getPatternSearchFeatures(pattern);
+  const derivedFields = { threadColorCount, ...searchFeatures };
+  const changedFields = Object.keys(derivedFields).reduce((changes, field) => {
+    if (pattern[field] !== derivedFields[field]) {
+      changes[field] = derivedFields[field];
+    }
+
+    return changes;
+  }, {});
+
+  if (Object.keys(changedFields).length > 0) {
+    await Patterns.updateAsync({ _id }, { $set: changedFields });
   }
 
-  return threadColorCount;
+  return derivedFields;
 };
 
 // check whether the current logged in user can create a pattern
@@ -389,6 +400,8 @@ export const updateMultiplePublicSetsCount = async (setIds) => {
 };
 
 export const getPatternFilter = ({
+  filterHasIdlePicks,
+  filterHasMissedHole,
   filterIsTwistNeutral,
   filterHoles,
   filterMaxColors,
@@ -398,6 +411,8 @@ export const getPatternFilter = ({
   filterPatternTypes,
   filterWillRepeat,
 }) => {
+  check(filterHasIdlePicks, Match.Maybe(Boolean));
+  check(filterHasMissedHole, Match.Maybe(Boolean));
   check(filterIsTwistNeutral, Match.Maybe(Boolean));
   check(filterHoles, Match.Maybe([patternFilterHoleCheck]));
   check(filterMaxColors, Match.Maybe(patternFilterColorCountCheck));
@@ -431,6 +446,14 @@ export const getPatternFilter = ({
 
   if (filterMaxColors !== undefined) {
     selector.push({ threadColorCount: { $lte: filterMaxColors } });
+  }
+
+  if (filterHasMissedHole) {
+    selector.push({ hasMissedHole: true });
+  }
+
+  if (filterHasIdlePicks) {
+    selector.push({ hasIdlePicks: true });
   }
 
   if (filterIsTwistNeutral) {

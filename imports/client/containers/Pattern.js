@@ -32,6 +32,7 @@ import {
   getTotalTurnsByTabletSelector,
   savePatternData,
   setUpdatePreviewWhileEditing,
+  clearPaletteRepairReport,
 } from '../modules/pattern';
 import { clearAllEditModes } from '../modules/editingUtils';
 import {
@@ -1079,7 +1080,7 @@ class Pattern extends PureComponent {
   }
 
   render() {
-    const { dispatch, errors, isLoading, tab } = this.props;
+    const { dispatch, errors, isLoading, paletteRepairs, tab } = this.props;
 
     const { showCopyIDSuccess, showCopyUrlSuccess } = this.state;
 
@@ -1144,17 +1145,33 @@ class Pattern extends PureComponent {
     }
 
     let message = null;
-    const onClick = this.onCloseFlashMessage;
+    let onClick = this.onCloseFlashMessage;
     let type = null;
+
+    if (paletteRepairs.length > 0) {
+      const repairs = paletteRepairs
+        .map(
+          ({ index, originalValue, replacement }) =>
+            `palette index ${index}: ${originalValue} -> ${replacement}`,
+        )
+        .join('; ');
+      const colourLabel =
+        paletteRepairs.length === 1 ? 'colour was' : 'colours were';
+      message = `${paletteRepairs.length} invalid palette ${colourLabel} replaced with black for this view. Saved pattern unchanged: ${repairs}.`;
+      type = 'warning';
+      onClick = this.onClosePaletteRepairMessage;
+    }
 
     if (showCopyIDSuccess) {
       message = 'Pattern ID copied to clipboard';
       type = 'success';
+      onClick = this.onCloseFlashMessage;
     }
 
     if (showCopyUrlSuccess) {
       message = 'Pattern URL copied to clipboard';
       type = 'success';
+      onClick = this.onCloseFlashMessage;
     }
 
     return (
@@ -1169,6 +1186,11 @@ class Pattern extends PureComponent {
       </PageWrapper>
     );
   }
+
+  onClosePaletteRepairMessage = () => {
+    const { dispatch } = this.props;
+    dispatch(clearPaletteRepairReport());
+  };
 }
 
 Pattern.contextType = AppContext;
@@ -1187,6 +1209,13 @@ Pattern.propTypes = {
   numberOfRows: PropTypes.number.isRequired,
   numberOfRowsForChart: PropTypes.number.isRequired,
   numberOfTablets: PropTypes.number.isRequired,
+  paletteRepairs: PropTypes.arrayOf(
+    PropTypes.shape({
+      index: PropTypes.number.isRequired,
+      originalValue: PropTypes.string.isRequired,
+      replacement: PropTypes.string.isRequired,
+    }),
+  ).isRequired,
   patternDesign: PropTypes.objectOf(PropTypes.any).isRequired,
   patternIsTwistNeutral: PropTypes.bool,
   patternWillRepeat: PropTypes.bool,
@@ -1226,6 +1255,7 @@ function mapStateToProps(state, ownProps) {
     numberOfRows: getNumberOfRows(state),
     numberOfRowsForChart: getNumberOfRowsForChart(state),
     numberOfTablets: getNumberOfTablets(state),
+    paletteRepairs: state.pattern.paletteRepairs,
     patternDesign: getPatternDesign(state),
     patternIsTwistNeutral,
     patternWillRepeat,

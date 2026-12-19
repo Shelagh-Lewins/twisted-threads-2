@@ -40,9 +40,11 @@ import newPatternFromFile from './newPatternFromFile';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
 import filenamify from 'filenamify';
 import * as updeepModule from 'updeep';
-const { countThreadReferencesByPaletteIndex } = require(
-  '../../modules/threadColorCounts',
-);
+const {
+  countThreadReferencesByPaletteIndex,
+  getThreadColorSummaryByPaletteIndex,
+  normalizePaletteWithReport,
+} = require('../../modules/threadColorCounts');
 const updeep = updeepModule.default || updeepModule;
 
 /* eslint-disable no-case-declarations */
@@ -59,6 +61,7 @@ export const SET_PATTERN_ID = 'SET_PATTERN_ID';
 export const SET_WEAVING_INSTRUCTIONS = 'SET_WEAVING_INSTRUCTIONS';
 export const CLEAR_PATTERN_DATA = 'CLEAR_PATTERN_DATA';
 export const SET_PATTERN_DATA = 'SET_PATTERN_DATA';
+export const CLEAR_PALETTE_REPAIR_REPORT = 'CLEAR_PALETTE_REPAIR_REPORT';
 
 // edit pattern charts
 export const SET_IS_EDITING_WEAVING = 'SET_IS_EDITING_WEAVING';
@@ -118,6 +121,8 @@ export const UPDATE_ADD_TABLETS = 'UPDATE_ADD_TABLETS';
 export const UPDATE_REMOVE_TABLET = 'UPDATE_REMOVE_TABLET';
 
 export const SET_FILTER_IS_TWIST_NEUTRAL = 'SET_FILTER_IS_TWIST_NEUTRAL';
+export const SET_FILTER_HAS_IDLE_PICKS = 'SET_FILTER_HAS_IDLE_PICKS';
+export const SET_FILTER_HAS_MISSED_HOLE = 'SET_FILTER_HAS_MISSED_HOLE';
 export const SET_FILTER_MAX_COLORS = 'SET_FILTER_MAX_COLORS';
 export const SET_FILTER_MIN_COLORS = 'SET_FILTER_MIN_COLORS';
 export const SET_FILTER_MAX_TABLETS = 'SET_FILTER_MAX_TABLETS';
@@ -155,6 +160,8 @@ export function setPatternCount(patternCount) {
 // use this function when the userId hasn't changed, just the number of tablets, e.g. filters
 export const getPatternCount = (searchTerm) => (dispatch, getState) => {
   const {
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -169,6 +176,8 @@ export const getPatternCount = (searchTerm) => (dispatch, getState) => {
   Meteor.call(
     'pattern.getPatternCount',
     {
+      filterHasIdlePicks,
+      filterHasMissedHole,
       filterIsTwistNeutral,
       filterHoles,
       filterMaxColors,
@@ -194,6 +203,8 @@ export const getPatternCount = (searchTerm) => (dispatch, getState) => {
 export const updatePatternCountUserId = (userId, searchTerm) =>
   (dispatch, getState) => {
     const {
+      filterHasIdlePicks,
+      filterHasMissedHole,
       filterIsTwistNeutral,
       filterHoles,
       filterMaxColors,
@@ -211,6 +222,8 @@ export const updatePatternCountUserId = (userId, searchTerm) =>
     Meteor.call(
       'pattern.getPatternCount',
       {
+        filterHasIdlePicks,
+        filterHasMissedHole,
         filterIsTwistNeutral,
         filterHoles,
         filterMaxColors,
@@ -277,6 +290,12 @@ export function clearPatternData() {
   };
 }
 
+export function clearPaletteRepairReport() {
+  return {
+    type: CLEAR_PALETTE_REPAIR_REPORT,
+  };
+}
+
 export function setPatternData({
   picks,
   patternDesign,
@@ -310,6 +329,8 @@ export function setPatternData({
     ...mainTabletGuides,
     ...new Array(rightN).fill(false),
   ];
+  const { palette: normalizedPalette, repairs: paletteRepairs } =
+    normalizePaletteWithReport(palette);
 
   return {
     type: SET_PATTERN_DATA,
@@ -321,7 +342,8 @@ export function setPatternData({
       numberOfRows,
       numberOfTablets,
       orientations,
-      palette,
+      palette: normalizedPalette,
+      paletteRepairs,
       patternDesign,
       patternType,
       picks,
@@ -742,6 +764,12 @@ export const getFlatThreading = createSelector(
 export const getThreadCounts = createSelector(
   getFlatThreading,
   countThreadReferencesByPaletteIndex,
+);
+
+export const getThreadColorSummary = createSelector(
+  getThreadCounts,
+  getPalette,
+  getThreadColorSummaryByPaletteIndex,
 );
 
 export const getTotalThreads = createSelector(getThreadCounts, (threadCounts) =>
@@ -2188,6 +2216,34 @@ export function updateFilterWillRepeat(willRepeat, searchTerm) {
   };
 }
 
+export function setFilterHasMissedHole(hasMissedHole) {
+  return {
+    type: SET_FILTER_HAS_MISSED_HOLE,
+    payload: hasMissedHole,
+  };
+}
+
+export function updateFilterHasMissedHole(hasMissedHole, searchTerm) {
+  return (dispatch) => {
+    dispatch(setFilterHasMissedHole(hasMissedHole));
+    dispatch(getPatternCount(searchTerm));
+  };
+}
+
+export function setFilterHasIdlePicks(hasIdlePicks) {
+  return {
+    type: SET_FILTER_HAS_IDLE_PICKS,
+    payload: hasIdlePicks,
+  };
+}
+
+export function updateFilterHasIdlePicks(hasIdlePicks, searchTerm) {
+  return (dispatch) => {
+    dispatch(setFilterHasIdlePicks(hasIdlePicks));
+    dispatch(getPatternCount(searchTerm));
+  };
+}
+
 export function setFilterHoles(holes) {
   return {
     type: SET_FILTER_HOLES,
@@ -2322,12 +2378,14 @@ export function removePatternFilters() {
   return {
     type: REMOVE_PATTERN_FILTERS,
     payload: {
+      filterHasIdlePicks: false,
+      filterHasMissedHole: false,
       filterIsTwistNeutral: false,
       filterHoles: [],
-      maxColors: null,
-      maxTablets: null,
-      minColors: null,
-      minTablets: null,
+      maxColors: undefined,
+      maxTablets: undefined,
+      minColors: undefined,
+      minTablets: undefined,
       filterPatternTypes: [],
       filterWillRepeat: false,
     },
@@ -2406,6 +2464,8 @@ const initialPatternState = {
   createdBy: '',
   error: null,
   filterIsTwistNeutral: false,
+  filterHasIdlePicks: false,
+  filterHasMissedHole: false,
   filterHoles: [],
   filterMaxColors: undefined,
   filterMaxTablets: undefined,
@@ -2433,6 +2493,7 @@ const initialPatternState = {
   isEditingRightBorderWeaving: false,
   isEditingLeftBorderThreading: false,
   isEditingRightBorderThreading: false,
+  paletteRepairs: [],
 };
 
 // state updates
@@ -2459,7 +2520,11 @@ export default function pattern(state = initialPatternState, action) {
     }
 
     case CLEAR_PATTERN_DATA: {
-      return updeep({ patternDataReady: false }, state);
+      return updeep({ patternDataReady: false, paletteRepairs: [] }, state);
+    }
+
+    case CLEAR_PALETTE_REPAIR_REPORT: {
+      return updeep({ paletteRepairs: [] }, state);
     }
 
     case SET_PATTERN_DATA: {
@@ -2471,6 +2536,7 @@ export default function pattern(state = initialPatternState, action) {
         numberOfTablets,
         orientations,
         palette,
+        paletteRepairs,
         patternDesign,
         patternType,
         picks,
@@ -2488,6 +2554,7 @@ export default function pattern(state = initialPatternState, action) {
         numberOfTablets,
         orientations,
         palette,
+        paletteRepairs,
         patternDataReady: true,
         patternType,
         picks,
@@ -4076,6 +4143,14 @@ export default function pattern(state = initialPatternState, action) {
       return updeep({ filterIsTwistNeutral: action.payload }, state);
     }
 
+    case SET_FILTER_HAS_IDLE_PICKS: {
+      return updeep({ filterHasIdlePicks: action.payload }, state);
+    }
+
+    case SET_FILTER_HAS_MISSED_HOLE: {
+      return updeep({ filterHasMissedHole: action.payload }, state);
+    }
+
     case SET_FILTER_HOLES: {
       return updeep({ filterHoles: action.payload }, state);
     }
@@ -4107,6 +4182,8 @@ export default function pattern(state = initialPatternState, action) {
     case REMOVE_PATTERN_FILTERS: {
       return updeep(
         {
+          filterHasIdlePicks: action.payload.filterHasIdlePicks,
+          filterHasMissedHole: action.payload.filterHasMissedHole,
           filterIsTwistNeutral: action.payload.filterIsTwistNeutral,
           filterHoles: action.payload.filterHoles,
           filterMaxColors: action.payload.maxColors,

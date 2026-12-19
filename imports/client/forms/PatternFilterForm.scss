@@ -1,19 +1,40 @@
 @import "../constants/variables";
 
 .pattern-filter-form {
-	padding: 8px 15px 0 15px;
+	background-color: $color-panel-background;
+	border: 1px solid $color-panel-border;
+	border-radius: 4px;
+	margin: 0 12px 16px;
+	max-width: 900px;
+	padding: 12px 15px;
+	width: calc(100% - 24px);
+
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
 
 	.pattern-search-row {
-		margin-bottom: 8px;
+		margin-bottom: 0;
+
+		.pattern-search-controls {
+			align-items: center;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 4px 12px;
+		}
 
 		label {
-			display: block;
-			margin-bottom: 4px;
+			margin-bottom: 0;
+			white-space: nowrap;
 		}
 
 		.pattern-search-input {
+			flex: 1 1 300px;
 			margin: 0;
 			max-width: 500px;
+			min-width: 0;
 			width: 100%;
 
 			&::-webkit-search-cancel-button {
@@ -26,7 +47,7 @@
 	}
 
 	.pattern-filter-options-row {
-		margin-bottom: 8px;
+		margin-bottom: 0;
 	}
 
 	.pattern-filter-options {
@@ -64,7 +85,7 @@
 	}
 
 	.form-group {
-		margin-bottom: 8px;
+		margin-bottom: 0;
 
 		input {
 			display: inline-block;
@@ -97,7 +118,7 @@
 	.controls {
 		display: flex;
 		gap: 8px;
-		margin-top: 8px;
+		margin-top: 0;
 	}
 
 	.invalid-feedback {

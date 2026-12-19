@@ -12,6 +12,19 @@ describe('twisted-threads-2', () => {
 		it('client is not server', () => {
 			assert.strictEqual(Meteor.isServer, false);
 		});
+
+		it('clears numeric pattern filters to undefined', async () => {
+			const { removePatternFilters } = await import(
+				'./client/modules/pattern'
+			);
+			const { payload } = removePatternFilters();
+
+			['maxColors', 'maxTablets', 'minColors', 'minTablets'].forEach(
+				(filter) => {
+					assert.strictEqual(payload[filter], undefined);
+				},
+			);
+		});
 	}
 
 	if (Meteor.isServer) {

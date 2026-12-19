@@ -40,6 +40,9 @@ import { getPatternPermissionQuery } from '../../imports/modules/permissionQueri
 const { getPatternThreadColorCount } = require(
   '../../imports/modules/threadColorCounts',
 );
+const { getPatternSearchFeatures } = require(
+  '../../imports/modules/patternSearchFeatures',
+);
 
 // the switch block in editPattern would be very messy otherwise
 /* eslint-disable no-case-declarations */
@@ -297,6 +300,7 @@ Meteor.methods({
         palette: DEFAULT_PALETTE,
         threading,
       }),
+      ...getPatternSearchFeatures({ patternDesign, threading }),
       previewOrientation,
       orientations: setupOrientations({
         doubleFacedOrientations,
@@ -652,6 +656,12 @@ Meteor.methods({
           leftBorder,
           rightBorder,
         }),
+        ...getPatternSearchFeatures({
+          patternDesign,
+          threading,
+          leftBorder,
+          rightBorder,
+        }),
         threading,
         weftColor,
       },
@@ -877,12 +887,21 @@ Meteor.methods({
       ...pattern,
       ...copyUpdate,
     });
+    Object.assign(
+      copyUpdate,
+      getPatternSearchFeatures({
+        ...pattern,
+        ...copyUpdate,
+      }),
+    );
 
     await Patterns.updateAsync({ _id: newPatternId }, { $set: copyUpdate });
 
     return newPatternId;
   },
   'pattern.getPatternCount': async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -900,6 +919,8 @@ Meteor.methods({
     // by default, will count all patterns the user can see i.e. their own and all public patterns
 
     // if userId is specified, will count all patterns owned by that user which this user can see
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
@@ -909,6 +930,8 @@ Meteor.methods({
 
     const patternSearchFilter = await getPatternSearchFilter(searchTerm);
     const tabletFilter = getPatternFilter({
+      filterHasIdlePicks,
+      filterHasMissedHole,
       filterIsTwistNeutral,
       filterHoles,
       filterMaxColors,

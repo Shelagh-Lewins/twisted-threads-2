@@ -19,9 +19,15 @@ import expectedDoubleFacedThreading from './expectedDoubleFacedThreading.js';
 import expectedTwillThreading from './expectedTwillThreading.js';
 import sinon from 'sinon';
 
+const { getPatternSearchFeatures } = require(
+  '../../imports/modules/patternSearchFeatures',
+);
 const {
   countThreadReferencesByPaletteIndex,
   getPatternThreadColorCount,
+  getPatternThreadColorSummary,
+  normalizePalette,
+  normalizePaletteWithReport,
 } = require('../../imports/modules/threadColorCounts');
 
 describe('utils.js basic unit tests', () => {
@@ -31,13 +37,14 @@ describe('utils.js basic unit tests', () => {
         [0, 0, 1, -1],
         [2, 2],
       ]);
-      const threadColorCount = getPatternThreadColorCount({
+      const pattern = {
         leftBorder: { threading: [[3]] },
         palette: ['#abc', '#AABBCC', '#123456', '#ff0000', '#000000'],
         rightBorder: { threading: [[3, -1]] },
         threading: [[0, 0, 1, -1], [2, 2]],
         weftColor: 4,
-      });
+      };
+      const threadColorCount = getPatternThreadColorCount(pattern);
 
       expect(threadCounts).to.deep.equal({
         '-1': 1,
@@ -46,6 +53,11 @@ describe('utils.js basic unit tests', () => {
         2: 2,
       });
       expect(threadColorCount).to.equal(3);
+      expect(getPatternThreadColorSummary(pattern)).to.deep.equal([
+        { hex: '#aabbcc', threadCount: 3 },
+        { hex: '#123456', threadCount: 2 },
+        { hex: '#ff0000', threadCount: 2 },
+      ]);
     });
 
     it('ignores empty holes and weft when no thread colors are referenced', () => {
@@ -56,6 +68,40 @@ describe('utils.js basic unit tests', () => {
           weftColor: 0,
         }),
       ).to.equal(0);
+    });
+
+    it('uses black for missing or invalid palette colors', () => {
+      const palette = ['#aN0N00', null, '#000000'];
+      const { palette: normalizedPalette, repairs } =
+        normalizePaletteWithReport(palette);
+      expect(normalizedPalette).to.deep.equal([
+        '#000000',
+        '#000000',
+        '#000000',
+      ]);
+      expect(repairs).to.deep.equal([
+        {
+          index: 0,
+          originalValue: '"#aN0N00"',
+          replacement: '#000000',
+        },
+        { index: 1, originalValue: 'null', replacement: '#000000' },
+      ]);
+      const sparsePalette = new Array(2);
+      sparsePalette[1] = '#ffffff';
+      expect(normalizePalette(sparsePalette)).to.deep.equal([
+        '#000000',
+        '#ffffff',
+      ]);
+      expect(normalizePaletteWithReport(sparsePalette).repairs).to.deep.equal([
+        { index: 0, originalValue: 'missing', replacement: '#000000' },
+      ]);
+      expect(
+        getPatternThreadColorSummary({
+          palette,
+          threading: [[0, 1, 2]],
+        }),
+      ).to.deep.equal([{ hex: '#000000', threadCount: 3 }]);
     });
   });
 
@@ -895,6 +941,49 @@ describe('utils.js basic unit tests', () => {
           { willRepeat: true },
         ],
       });
+    });
+
+    it('should filter for missed holes and idle picks', () => {
+      const selector = utils.getPatternFilter({
+        filterHasMissedHole: true,
+        filterHasIdlePicks: true,
+      });
+      expect(selector).to.deep.equal({
+        $and: [
+          { numberOfTablets: { $gte: 1 } },
+          { numberOfTablets: { $lte: 100 } },
+          { hasMissedHole: true },
+          { hasIdlePicks: true },
+        ],
+      });
+    });
+  });
+
+  describe('pattern search features', () => {
+    it('detects missed holes and zero-turn picks in main and border charts', () => {
+      expect(
+        getPatternSearchFeatures({
+          threading: [[0, 1]],
+          leftBorder: { threading: [[-1]], weavingInstructions: [[{}]] },
+          patternDesign: { weavingInstructions: [[{ numberOfTurns: 1 }]] },
+          rightBorder: {
+            threading: [[0]],
+            weavingInstructions: [[{ numberOfTurns: 0 }]],
+          },
+        }),
+      ).to.deep.equal({ hasMissedHole: true, hasIdlePicks: true });
+    });
+
+    it('does not treat freehand idle cells or ordinary directions as idle picks', () => {
+      expect(
+        getPatternSearchFeatures({
+          threading: [[0]],
+          patternDesign: {
+            freehandChart: [[{ threadShape: 'idle' }]],
+            weavingInstructions: [['F']],
+          },
+        }),
+      ).to.deep.equal({ hasMissedHole: false, hasIdlePicks: false });
     });
   });
 

@@ -437,9 +437,9 @@ class User extends PureComponent {
             </Row>
           </Container>
         )}
-        <Container className='pattern-list-holder'>
+        <div className='pattern-list-holder'>
           {this.renderPatternsList()}
-        </Container>
+        </div>
       </>
     );
   }
@@ -594,6 +594,8 @@ User.propTypes = {
   dispatch: PropTypes.func.isRequired,
   errors: PropTypes.objectOf(PropTypes.any).isRequired,
   // eslint doesn't realise the filters are used in Tracker
+  filterHasIdlePicks: PropTypes.bool,
+  filterHasMissedHole: PropTypes.bool,
   filterIsTwistNeutral: PropTypes.bool,
   filterHoles: PropTypes.arrayOf(PropTypes.number),
   filterMaxColors: PropTypes.number,
@@ -633,6 +635,8 @@ function mapStateToProps(state, ownProps) {
   }
 
   const {
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -650,6 +654,8 @@ function mapStateToProps(state, ownProps) {
     canCreatePattern: getCanCreatePattern(state),
     currentPageNumber, // read the url parameter to find the currentPage
     errors: state.errors,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -673,6 +679,8 @@ const Tracker = withTracker((props) => {
   const {
     _id,
     dispatch,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
     filterHoles,
     filterMaxColors,
@@ -753,6 +761,8 @@ const Tracker = withTracker((props) => {
       handle = Meteor.subscribe(
         'userPatterns',
         {
+          filterHasIdlePicks,
+          filterHasMissedHole,
           filterIsTwistNeutral,
           filterHoles,
           filterMaxColors,

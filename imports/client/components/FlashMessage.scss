@@ -25,6 +25,16 @@
 		}
 	}
 
+	&.warning {
+		background: $color-warning-bg;
+		border: 1px solid $color-warning-message;
+		color: $color-warning-message;
+
+		&::before {
+			content: '! ';
+		}
+	}
+
 	.btn-close {
 		float: right;
 	}

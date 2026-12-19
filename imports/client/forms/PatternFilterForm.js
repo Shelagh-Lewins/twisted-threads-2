@@ -9,6 +9,8 @@ import { useHistory, useLocation } from 'react-router-dom';
 import queryString from 'query-string';
 import validateInteger from '../modules/validateInteger';
 import {
+  updateFilterHasIdlePicks,
+  updateFilterHasMissedHole,
   updateFilterHoles,
   updateFilterIsTwistNeutral,
   updateFilterMaxColors,
@@ -34,6 +36,8 @@ import './PatternFilterForm.scss';
 const PatternFilterForm = (props) => {
   const {
     dispatch,
+    filterHasIdlePicks = false,
+    filterHasMissedHole = false,
     filterHoles = [],
     filterPatternTypes = [],
     isTwistNeutral,
@@ -146,6 +150,8 @@ const PatternFilterForm = (props) => {
       minColors: minColors ?? '',
       maxColors: maxColors ?? '',
       willRepeat,
+      filterHasIdlePicks,
+      filterHasMissedHole,
       isTwistNeutral,
       filterHoles,
       filterPatternTypes,
@@ -167,6 +173,15 @@ const PatternFilterForm = (props) => {
       dispatch(updateFilterMinColors(values.minColors, values.searchTerm));
       dispatch(updateFilterMaxColors(values.maxColors, values.searchTerm));
       dispatch(updateFilterWillRepeat(values.willRepeat, values.searchTerm));
+      dispatch(
+        updateFilterHasMissedHole(
+          values.filterHasMissedHole,
+          values.searchTerm,
+        ),
+      );
+      dispatch(
+        updateFilterHasIdlePicks(values.filterHasIdlePicks, values.searchTerm),
+      );
     },
   });
 
@@ -178,10 +193,29 @@ const PatternFilterForm = (props) => {
     (minColors !== undefined && minColors !== null) ||
     isTwistNeutral ||
     willRepeat ||
+    filterHasIdlePicks ||
+    filterHasMissedHole ||
     filterHoles.length > 0 ||
     filterPatternTypes.length > 0;
 
   const { setFieldValue } = formik;
+
+  const handleChangeFeatureFilter = (fieldName, updateFilter) => (e) => {
+    const { checked } = e.target;
+
+    setFieldValue(fieldName, checked);
+    updateSearchInUrl(formik.values.searchTerm);
+    dispatch(updateFilter(checked, formik.values.searchTerm));
+  };
+
+  const handleChangeFilterHasMissedHole = handleChangeFeatureFilter(
+    'filterHasMissedHole',
+    updateFilterHasMissedHole,
+  );
+  const handleChangeFilterHasIdlePicks = handleChangeFeatureFilter(
+    'filterHasIdlePicks',
+    updateFilterHasIdlePicks,
+  );
 
   const applyMultiSelectFilter = (fieldName, values, updateFilter) => {
     if (searchTimeout.current) {
@@ -261,6 +295,8 @@ const PatternFilterForm = (props) => {
     setFieldValue('maxColors', '');
     setFieldValue('isTwistNeutral', false);
     setFieldValue('willRepeat', false);
+    setFieldValue('filterHasMissedHole', false);
+    setFieldValue('filterHasIdlePicks', false);
     setFieldValue('filterHoles', []);
     setFieldValue('filterPatternTypes', []);
     setFieldValue('searchTerm', '');
@@ -308,13 +344,19 @@ const PatternFilterForm = (props) => {
   // note firefox doesn't support the 'label' shorthand in option
   // https://bugzilla.mozilla.org/show_bug.cgi?id=40545#c11
   return (
-    <div className='pattern-filter-form'>
+    <section
+      aria-labelledby='pattern-filter-title'
+      className='pattern-filter-form'
+    >
+      <h3 className='pattern-filter-title' id='pattern-filter-title'>
+        Search and filter
+      </h3>
       <form onSubmit={formik.handleSubmit}>
         <Row className='pattern-search-row'>
-          <Col lg='12'>
-            <label htmlFor='patternSearch'>Search patterns</label>
+          <Col className='pattern-search-controls' lg='12'>
+            <label htmlFor='patternSearch'>Search:</label>
             <input
-              aria-label='Search patterns by name or tag'
+              aria-label='Search by name or tag'
               className='form-control pattern-search-input'
               id='patternSearch'
               name='searchTerm'
@@ -327,27 +369,43 @@ const PatternFilterForm = (props) => {
         </Row>
         <Row className='pattern-filter-options-row'>
           <Col lg='12'>
-            <fieldset className='pattern-filter-options'>
-              <legend>Number of tablet holes:</legend>
-              <div className='pattern-filter-option-list'>
-                {ALLOWED_HOLES.map((hole) => (
-                  <label
-                    className='pattern-filter-option'
-                    htmlFor={`filter-holes-${hole}`}
-                    key={hole}
-                  >
-                    <input
-                      checked={formik.values.filterHoles.includes(hole)}
-                      id={`filter-holes-${hole}`}
-                      onChange={handleChangeFilterHoles}
-                      type='checkbox'
-                      value={hole}
-                    />
-                    {hole}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <div className='filter-checkbox'>
+              <label className='checkbox-label' htmlFor='isTwistNeutral'>
+                <input
+                  checked={formik.values.isTwistNeutral}
+                  id='isTwistNeutral'
+                  name='isTwistNeutral'
+                  onBlur={formik.handleBlur}
+                  onChange={handleChangeIsTwistNeutral}
+                  type='checkbox'
+                />
+                <div className='checkbox-name'>
+                  Only show patterns that are twist neutral
+                </div>
+              </label>
+            </div>
+          </Col>
+        </Row>
+        <Row>
+          <Col lg='12'>
+            <div className='filter-checkbox'>
+              <label className='checkbox-label' htmlFor='willRepeat'>
+                <input
+                  checked={
+                    formik.values.isTwistNeutral || formik.values.willRepeat
+                  }
+                  disabled={formik.values.isTwistNeutral && 'disabled'}
+                  id='willRepeat'
+                  name='willRepeat'
+                  onBlur={formik.handleBlur}
+                  onChange={handleChangeWillRepeat}
+                  type='checkbox'
+                />
+                <div className='checkbox-name'>
+                  Only show patterns that will repeat
+                </div>
+              </label>
+            </div>
           </Col>
         </Row>
         <Row className='pattern-filter-options-row'>
@@ -369,6 +427,31 @@ const PatternFilterForm = (props) => {
                       value={name}
                     />
                     {displayName}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </Col>
+        </Row>
+        <Row className='pattern-filter-options-row'>
+          <Col lg='12'>
+            <fieldset className='pattern-filter-options'>
+              <legend>Number of tablet holes:</legend>
+              <div className='pattern-filter-option-list'>
+                {ALLOWED_HOLES.map((hole) => (
+                  <label
+                    className='pattern-filter-option'
+                    htmlFor={`filter-holes-${hole}`}
+                    key={hole}
+                  >
+                    <input
+                      checked={formik.values.filterHoles.includes(hole)}
+                      id={`filter-holes-${hole}`}
+                      onChange={handleChangeFilterHoles}
+                      type='checkbox'
+                      value={hole}
+                    />
+                    {hole}
                   </label>
                 ))}
               </div>
@@ -485,45 +568,37 @@ const PatternFilterForm = (props) => {
             colours
           </Col>
         </Row>
-        <Row>
+        <Row className='pattern-filter-options-row'>
           <Col lg='12'>
-            <div className='filter-checkbox'>
-              <label className='checkbox-label' htmlFor='isTwistNeutral'>
-                <input
-                  checked={formik.values.isTwistNeutral}
-                  id='isTwistNeutral'
-                  name='isTwistNeutral'
-                  onBlur={formik.handleBlur}
-                  onChange={handleChangeIsTwistNeutral}
-                  type='checkbox'
-                />
-                <div className='checkbox-name'>
-                  Only show patterns that are twist neutral
-                </div>
-              </label>
-            </div>
-          </Col>
-        </Row>
-        <Row>
-          <Col lg='12'>
-            <div className='filter-checkbox'>
-              <label className='checkbox-label' htmlFor='willRepeat'>
-                <input
-                  checked={
-                    formik.values.isTwistNeutral || formik.values.willRepeat
-                  }
-                  disabled={formik.values.isTwistNeutral && 'disabled'}
-                  id='willRepeat'
-                  name='willRepeat'
-                  onBlur={formik.handleBlur}
-                  onChange={handleChangeWillRepeat}
-                  type='checkbox'
-                />
-                <div className='checkbox-name'>
-                  Only show patterns that will repeat
-                </div>
-              </label>
-            </div>
+            <fieldset className='pattern-filter-options'>
+              <legend>Only show patterns with:</legend>
+              <div className='pattern-filter-option-list'>
+                <label
+                  className='pattern-filter-option'
+                  htmlFor='filter-has-missed-hole'
+                >
+                  <input
+                    checked={formik.values.filterHasMissedHole}
+                    id='filter-has-missed-hole'
+                    onChange={handleChangeFilterHasMissedHole}
+                    type='checkbox'
+                  />
+                  Missed hole
+                </label>
+                <label
+                  className='pattern-filter-option'
+                  htmlFor='filter-has-idle-picks'
+                >
+                  <input
+                    checked={formik.values.filterHasIdlePicks}
+                    id='filter-has-idle-picks'
+                    onChange={handleChangeFilterHasIdlePicks}
+                    type='checkbox'
+                  />
+                  Idling
+                </label>
+              </div>
+            </fieldset>
           </Col>
         </Row>
         <Row className='pattern-filter-actions-row'>
@@ -544,7 +619,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
       </form>
-    </div>
+    </section>
   );
 };
 
@@ -552,6 +627,8 @@ const PatternFilterForm = (props) => {
 
 PatternFilterForm.propTypes = {
   dispatch: PropTypes.func.isRequired,
+  filterHasIdlePicks: PropTypes.bool,
+  filterHasMissedHole: PropTypes.bool,
   filterHoles: PropTypes.arrayOf(PropTypes.number),
   filterPatternTypes: PropTypes.arrayOf(PropTypes.string),
   isTwistNeutral: PropTypes.bool,
@@ -565,6 +642,8 @@ PatternFilterForm.propTypes = {
 function mapStateToProps(state) {
   const {
     filterIsTwistNeutral,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterHoles,
     filterMaxColors,
     filterMaxTablets,
@@ -576,6 +655,8 @@ function mapStateToProps(state) {
 
   return {
     isTwistNeutral: filterIsTwistNeutral,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterHoles,
     maxColors: filterMaxColors,
     maxTablets: filterMaxTablets,
