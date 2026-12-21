@@ -4,7 +4,6 @@ import {
   Sets,
   PatternImages,
   Patterns,
-  Tags,
 } from '../../modules/collection';
 import {
   ALLOWED_DIRECTIONS,
@@ -23,8 +22,11 @@ import {
   ROLE_LIMITS,
 } from '../../modules/parameters';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
-const { getPatternThreadColorCount } = require('../../modules/threadColorCounts');
-const { getPatternSearchFeatures } = require('../../modules/patternSearchFeatures');
+import { getPatternPermissionQuery } from '../../modules/permissionQueries';
+const {
+  getPatternDerivedFields,
+  getPatternDerivedSourceSelector,
+} = require('../../modules/patternDerivedFields');
 
 const moment = require('moment');
 
@@ -37,7 +39,7 @@ export const nonEmptyStringCheck = Match.Where((x) => {
 export const escapeRegExp = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export const getPatternSearchFilter = async (searchTerm) => {
+export const getPatternSearchFilter = (searchTerm) => {
   check(searchTerm, Match.Maybe(String));
 
   const trimmedSearchTerm = (searchTerm || '').trim();
@@ -46,20 +48,12 @@ export const getPatternSearchFilter = async (searchTerm) => {
   }
 
   const regex = new RegExp(escapeRegExp(trimmedSearchTerm), 'i');
-  const matchingTags = await Tags.find(
-    { name: { $regex: regex } },
-    { fields: { name: 1 } },
-  ).fetchAsync();
-
   const searchConditions = [
     { name: { $regex: regex } },
     { nameSort: { $regex: regex } },
+    // Keep tag matches in the pattern selector so cursor publications react to them.
+    { tags: { $regex: regex } },
   ];
-
-  const matchingTagNames = matchingTags.map((tag) => tag.name);
-  if (matchingTagNames.length > 0) {
-    searchConditions.push({ tags: { $in: matchingTagNames } });
-  }
 
   return { $or: searchConditions };
 };
@@ -151,32 +145,42 @@ export const getTotalPatternTablets = (pattern) =>
   pattern.numberOfTablets +
   (pattern.rightBorder?.numberOfTablets ?? 0);
 
-export const refreshPatternDerivedFields = async (_id) => {
-  const pattern = await Patterns.findOneAsync({ _id });
+export const updatePatternWithDerivedFields = async ({
+  _id,
+  currentPattern,
+  nextPattern,
+  modifier,
+  options,
+}) => {
+  const derivedPattern = { ...currentPattern, ...nextPattern };
+  const derivedFields = getPatternDerivedFields(derivedPattern);
+  const update = {
+    ...modifier,
+    $set: {
+      ...modifier.$set,
+      ...derivedFields,
+    },
+  };
+  const updatedCount = await Patterns.updateAsync(
+    { _id, ...getPatternDerivedSourceSelector(currentPattern) },
+    update,
+    options,
+  );
 
-  if (!pattern) {
+  if (
+    updatedCount === 0 &&
+    !(await Patterns.findOneAsync({
+      _id,
+      ...getPatternDerivedSourceSelector(currentPattern),
+    }))
+  ) {
     throw new Meteor.Error(
-      'refresh-pattern-derived-fields-not-found',
-      'Unable to update derived pattern fields because the pattern was not found',
+      'pattern-edit-conflict',
+      'Unable to save the pattern because it changed during this edit. Please retry.',
     );
   }
 
-  const threadColorCount = getPatternThreadColorCount(pattern);
-  const searchFeatures = getPatternSearchFeatures(pattern);
-  const derivedFields = { threadColorCount, ...searchFeatures };
-  const changedFields = Object.keys(derivedFields).reduce((changes, field) => {
-    if (pattern[field] !== derivedFields[field]) {
-      changes[field] = derivedFields[field];
-    }
-
-    return changes;
-  }, {});
-
-  if (Object.keys(changedFields).length > 0) {
-    await Patterns.updateAsync({ _id }, { $set: changedFields });
-  }
-
-  return derivedFields;
+  return updatedCount;
 };
 
 // check whether the current logged in user can create a pattern
@@ -475,6 +479,47 @@ export const getPatternFilter = ({
   return {
     $and: selector,
   };
+};
+
+export const getPatternQuery = async ({
+  viewerId,
+  userId,
+  filterHasIdlePicks,
+  filterHasMissedHole,
+  filterIsTwistNeutral,
+  filterHoles,
+  filterMaxColors,
+  filterMaxTablets,
+  filterMinColors,
+  filterMinTablets,
+  filterPatternTypes,
+  filterWillRepeat,
+  searchTerm,
+}) => {
+  const patternFilter = getPatternFilter({
+    filterHasIdlePicks,
+    filterHasMissedHole,
+    filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
+    filterMaxTablets,
+    filterMinColors,
+    filterMinTablets,
+    filterPatternTypes,
+    filterWillRepeat,
+  });
+  const patternSearchFilter = getPatternSearchFilter(searchTerm);
+  const selector = [
+    getPatternPermissionQuery(viewerId),
+    patternFilter,
+    patternSearchFilter,
+  ];
+
+  if (userId) {
+    selector.push({ createdBy: userId });
+  }
+
+  return { $and: selector };
 };
 
 export const setupOrientations = ({

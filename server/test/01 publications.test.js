@@ -323,6 +323,65 @@ if (Meteor.isServer) {
           [this.pattern2._id],
         );
       });
+      it('filters all pattern list publications by missed holes and idle picks', async () => {
+        await Patterns.updateAsync(
+          { _id: this.pattern1._id },
+          { $set: { hasIdlePicks: true, hasMissedHole: false } },
+        );
+        await Patterns.updateAsync(
+          { _id: this.pattern2._id },
+          { $set: { hasIdlePicks: false, hasMissedHole: true } },
+        );
+
+        let stopPublication;
+        const mockContext = {
+          userId: this.currentUser._id,
+          ready: () => {},
+          added: () => {},
+          changed: () => {},
+          removed: () => {},
+          onStop: (callback) => {
+            stopPublication = callback;
+          },
+        };
+        const cases = [
+          { filterHasIdlePicks: true, expectedId: this.pattern1._id },
+          { filterHasMissedHole: true, expectedId: this.pattern2._id },
+        ];
+
+        for (const filterCase of cases) {
+          const { expectedId, ...filter } = filterCase;
+
+          for (const publicationName of ['patterns', 'newPatterns']) {
+            const handler = Meteor.server.publish_handlers[publicationName];
+            const cursor = await handler.call(mockContext, {
+              ...filter,
+              limit: 10,
+            });
+            const result = await cursor.fetchAsync();
+            assert.deepEqual(
+              result.map((pattern) => pattern._id),
+              [expectedId],
+            );
+          }
+
+          const addedIds = [];
+          const userPatternsContext = {
+            ...mockContext,
+            added: (_collection, id) => addedIds.push(id),
+          };
+          await Meteor.server.publish_handlers.userPatterns.call(
+            userPatternsContext,
+            {
+              ...filter,
+              limit: 10,
+              userId: this.currentUser._id,
+            },
+          );
+          assert.deepEqual(addedIds, [expectedId]);
+          stopPublication();
+        }
+      });
       it('filters by the stored thread color count', async () => {
         await Patterns.updateAsync(
           { _id: this.pattern1._id },
@@ -352,6 +411,162 @@ if (Meteor.isServer) {
           result.map((pattern) => pattern._id),
           [this.pattern2._id],
         );
+      });
+    });
+    describe('publish pattern count', () => {
+      it('publishes live count changes for the matching selector', async () => {
+        const countId = 'reactive-pattern-count-test';
+        const updates = [];
+        let stopPublication;
+        let expectedCount;
+        let resolveExpectedCount;
+
+        const waitForCount = (count) =>
+          new Promise((resolve, reject) => {
+            if (updates[updates.length - 1] === count) {
+              resolve();
+              return;
+            }
+
+            expectedCount = count;
+            const timeout = setTimeout(
+              () => reject(new Error(`Timed out waiting for count ${count}`)),
+              5000,
+            );
+            resolveExpectedCount = () => {
+              clearTimeout(timeout);
+              resolve();
+            };
+          });
+
+        const mockContext = {
+          userId: this.currentUser._id,
+          added: (_collection, id, fields) => {
+            assert.equal(id, countId);
+            updates.push(fields.count);
+          },
+          changed: (_collection, id, fields) => {
+            assert.equal(id, countId);
+            updates.push(fields.count);
+            if (fields.count === expectedCount && resolveExpectedCount) {
+              resolveExpectedCount();
+              resolveExpectedCount = undefined;
+            }
+          },
+          removed: () => {},
+          ready: () => {
+            assert.deepEqual(updates, [1]);
+          },
+          onStop: (callback) => {
+            stopPublication = callback;
+          },
+        };
+
+        try {
+          await Tags.insertAsync({ name: 'Reactive+' });
+          const initialPattern = await createPattern({
+            name: 'Initially tagged pattern',
+            createdBy: this.currentUser._id,
+            tags: ['Reactive+'],
+          });
+          await Meteor.server.publish_handlers.patternCount.call(mockContext, {
+            countId,
+            searchTerm: 'REACTIVE+',
+          });
+          assert.deepEqual(updates, [1]);
+
+          const waitForAddedPattern = waitForCount(2);
+          const addedPattern = await createPattern({
+            name: 'A tagged pattern',
+            createdBy: this.currentUser._id,
+            tags: ['Reactive+'],
+          });
+          await waitForAddedPattern;
+
+          const waitForTagRemoved = waitForCount(1);
+          await Patterns.updateAsync(
+            { _id: initialPattern._id },
+            { $set: { tags: [] } },
+          );
+          await waitForTagRemoved;
+
+          const waitForTagAdded = waitForCount(2);
+          await Patterns.updateAsync(
+            { _id: initialPattern._id },
+            { $set: { tags: ['Reactive+'] } },
+          );
+          await waitForTagAdded;
+
+          const waitForRemovedPattern = waitForCount(1);
+          await Patterns.removeAsync({ _id: addedPattern._id });
+          await waitForRemovedPattern;
+
+          const waitForRemovedInitialPattern = waitForCount(0);
+          await Patterns.removeAsync({ _id: initialPattern._id });
+          await waitForRemovedInitialPattern;
+        } finally {
+          stopPublication?.();
+        }
+      });
+
+      it('reacts when a private pattern becomes visible to a logged-out viewer', async () => {
+        const pattern = await createPattern({
+          name: 'Scoped count pattern',
+          createdBy: this.currentUser._id,
+        });
+        const updates = [];
+        let stopPublication;
+        let resolveCount;
+
+        const waitForCount = (expectedCount) =>
+          new Promise((resolve, reject) => {
+            const timeout = setTimeout(
+              () =>
+                reject(
+                  new Error(`Timed out waiting for count ${expectedCount}`),
+                ),
+              5000,
+            );
+            resolveCount = (count) => {
+              if (count === expectedCount) {
+                clearTimeout(timeout);
+                resolve();
+              }
+            };
+          });
+
+        const mockContext = {
+          userId: undefined,
+          added: (_collection, _id, fields) => {
+            updates.push(fields.count);
+          },
+          changed: (_collection, _id, fields) => {
+            updates.push(fields.count);
+            resolveCount?.(fields.count);
+          },
+          removed: () => {},
+          ready: () => {},
+          onStop: (callback) => {
+            stopPublication = callback;
+          },
+        };
+
+        try {
+          await Meteor.server.publish_handlers.patternCount.call(mockContext, {
+            countId: 'logged-out-pattern-count-test',
+            searchTerm: 'Scoped count',
+          });
+          assert.deepEqual(updates, [0]);
+
+          const waitForVisiblePattern = waitForCount(1);
+          await Patterns.updateAsync(
+            { _id: pattern._id },
+            { $set: { isPublic: true } },
+          );
+          await waitForVisiblePattern;
+        } finally {
+          stopPublication?.();
+        }
       });
     });
     describe('publish single pattern', () => {
@@ -986,6 +1201,7 @@ if (Meteor.isServer) {
           },
         );
         const addedDocs = [];
+        let stopPublication;
         const mockContext = {
           userId: this.currentUser._id,
           ready: () => {},
@@ -994,6 +1210,9 @@ if (Meteor.isServer) {
           },
           changed: () => {},
           removed: () => {},
+          onStop: (callback) => {
+            stopPublication = callback;
+          },
         };
         const handler = Meteor.server.publish_handlers['userPatterns'];
         await handler.call(mockContext, {
@@ -1012,6 +1231,7 @@ if (Meteor.isServer) {
           addedDocs.map((pattern) => pattern._id),
           otherPublicPattern._id,
         );
+        stopPublication();
       });
       it('filters user patterns by the stored thread color count', async () => {
         await Patterns.updateAsync(
@@ -1024,12 +1244,16 @@ if (Meteor.isServer) {
         );
 
         const addedDocs = [];
+        let stopPublication;
         const mockContext = {
           userId: this.currentUser._id,
           added: (collection, id) => addedDocs.push(id),
           changed: () => {},
           removed: () => {},
           ready: () => {},
+          onStop: (callback) => {
+            stopPublication = callback;
+          },
         };
         const handler = Meteor.server.publish_handlers['userPatterns'];
         await handler.call(mockContext, {
@@ -1040,6 +1264,7 @@ if (Meteor.isServer) {
         });
 
         assert.deepEqual(addedDocs, [this.pattern2._id]);
+        stopPublication();
       });
     });
     // /////////////////////////

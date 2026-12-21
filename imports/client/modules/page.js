@@ -51,7 +51,7 @@ export const getSelectedMainMenuItem = (state) =>
 const initialPageState = {
   patternForSetsList: '',
   selectedMainMenuItem: '',
-  itemsPerPage: ALLOWED_ITEMS_PER_PAGE[0],
+  itemsPerPage: ALLOWED_ITEMS_PER_PAGE[2],
 };
 
 // state updates

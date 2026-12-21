@@ -7,6 +7,7 @@
 
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
 import { assert, expect } from 'chai';
+import sinon from 'sinon';
 import { Patterns } from '../../imports/modules/collection';
 import '../../imports/server/modules/publications';
 // import all the methods we'll need
@@ -23,6 +24,9 @@ import {
   createPattern,
   createBrokenTwillPattern,
 } from './testData';
+const {
+  getPatternDerivedFields,
+} = require('../../imports/modules/patternDerivedFields');
 
 if (Meteor.isServer) {
   describe('test edit method for patterns', function testEditMethod() {
@@ -175,6 +179,89 @@ if (Meteor.isServer) {
         assert.equal(updated.threadColorCount, 1);
       });
 
+      it('recomputes an edit after a concurrent source change without duplicating it', async () => {
+        const { patternId } = this;
+        const pattern = await Patterns.findOneAsync({ _id: patternId });
+        const usedColorIndexes = new Set(pattern.threading.flat());
+        const usedColors = new Set(
+          [...usedColorIndexes].map((index) =>
+            pattern.palette[index]?.toLowerCase(),
+          ),
+        );
+        const newColorIndex = pattern.palette.findIndex(
+          (color, index) =>
+            !usedColorIndexes.has(index) &&
+            !usedColors.has(color.toLowerCase()),
+        );
+        assert.isAtLeast(newColorIndex, 0);
+        const initialNumberOfTablets = pattern.numberOfTablets;
+        const initialThreadColorCount = pattern.threadColorCount;
+        const concurrentDirection =
+          pattern.patternDesign.weavingInstructions[0][0].direction === 'F'
+            ? 'B'
+            : 'F';
+        const updateAsync = Patterns.updateAsync.bind(Patterns);
+        let concurrentEditApplied = false;
+        let successfulTabletCountWrites = 0;
+
+        const updateStub = sinon
+          .stub(Patterns, 'updateAsync')
+          .callsFake(async (selector, modifier, options) => {
+            if (
+              !concurrentEditApplied &&
+              Object.prototype.hasOwnProperty.call(
+                modifier.$set || {},
+                'hasIdlePicks',
+              )
+            ) {
+              concurrentEditApplied = true;
+              await updateAsync(
+                { _id: patternId },
+                {
+                  $set: {
+                    'patternDesign.weavingInstructions.0.0.direction':
+                      concurrentDirection,
+                  },
+                },
+                { bypassCollection2: true },
+              );
+            }
+
+            const result = await updateAsync(selector, modifier, options);
+            if (
+              modifier.$set?.numberOfTablets === initialNumberOfTablets + 1 &&
+              result > 0
+            ) {
+              successfulTabletCountWrites += 1;
+            }
+            return result;
+          });
+
+        try {
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: patternId,
+            data: {
+              type: 'addTablets',
+              colorIndex: newColorIndex,
+              insertNTablets: 1,
+              insertTabletsAt: initialNumberOfTablets,
+            },
+          });
+        } finally {
+          updateStub.restore();
+        }
+
+        assert.isTrue(concurrentEditApplied);
+        assert.equal(successfulTabletCountWrites, 1);
+        const updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(
+          updated.patternDesign.weavingInstructions[0][0].direction,
+          concurrentDirection,
+        );
+        assert.equal(updated.numberOfTablets, initialNumberOfTablets + 1);
+        assert.equal(updated.threadColorCount, initialThreadColorCount + 1);
+      });
+
       it('refreshes missed-hole and idle-pick flags after chart edits', async () => {
         const { patternId } = this;
 
@@ -217,6 +304,75 @@ if (Meteor.isServer) {
         });
         updated = await Patterns.findOneAsync({ _id: patternId });
         assert.equal(updated.hasIdlePicks, false);
+      });
+
+      it('clears the idle-pick flag when removing its last main-chart row', async () => {
+        const { patternId } = this;
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 0,
+          },
+        });
+
+        let updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, true);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'removeWeavingRows',
+            removeNRows: 1,
+            removeRowsAt: 0,
+          },
+        });
+
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, false);
+      });
+
+      it('updates derived fields atomically when removing a tablet', async () => {
+        const { patternId } = this;
+        const pattern = await Patterns.findOneAsync({ _id: patternId });
+        const initialNumberOfTablets = pattern.numberOfTablets;
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 0,
+          },
+        });
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'removeTablet',
+            tablet: 0,
+          },
+        });
+
+        const updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.numberOfTablets, initialNumberOfTablets - 1);
+        assert.equal(updated.hasIdlePicks, false);
+        assert.isTrue(
+          updated.patternDesign.weavingInstructions.every(
+            (row) => row.length === initialNumberOfTablets - 1,
+          ),
+        );
+        assert.deepEqual(
+          {
+            threadColorCount: updated.threadColorCount,
+            hasIdlePicks: updated.hasIdlePicks,
+            hasMissedHole: updated.hasMissedHole,
+          },
+          getPatternDerivedFields(updated),
+        );
       });
 
       it('replaceColorInThreading updates main pattern threading', async () => {
@@ -700,6 +856,49 @@ if (Meteor.isServer) {
           assert.equal(updated.leftBorder.weavingInstructions.length, 4);
           // Each row should still have one entry per border tablet
           assert.equal(updated.leftBorder.weavingInstructions[0].length, 2);
+        });
+
+        it('clears the idle-pick flag when removing its last border row', async () => {
+          const { brokenTwillPatternId } = this;
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'addLeftBorderTablets',
+              colorIndex: 0,
+              insertNTablets: 1,
+              insertTabletsAt: 0,
+            },
+          });
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'editBorderWeavingCellTurns',
+              side: 'left',
+              row: 0,
+              tablet: 0,
+              numberOfTurns: 0,
+            },
+          });
+
+          let updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.hasIdlePicks, true);
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'removeWeavingRows',
+              removeNRows: 2,
+              removeRowsAt: 0,
+            },
+          });
+
+          updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.hasIdlePicks, false);
         });
 
         it('replaceColorInThreading also updates left and right border threading', async () => {

@@ -18,10 +18,40 @@ import {
   defaultPatternPreviewData,
   defaultPatternImageData,
 } from './testData';
+import { createIndexIfEquivalentExists } from '../../imports/server/modules/searchPublications';
 
 if (Meteor.isServer) {
   describe('database indexes', function () {
     this.timeout(10000);
+
+    it('does not treat a zero-second TTL index as equivalent to a regular index', async function () {
+      const conflict = Object.assign(new Error('Index options conflict'), {
+        code: 85,
+      });
+      const collection = {
+        createIndex: async () => {
+          throw conflict;
+        },
+        listIndexes: () => ({
+          toArray: async () => [
+            {
+              name: 'createdAt_ttl',
+              key: { createdAt: 1 },
+              expireAfterSeconds: 0,
+            },
+          ],
+        }),
+      };
+
+      let thrownError;
+      try {
+        await createIndexIfEquivalentExists(collection, { createdAt: 1 });
+      } catch (error) {
+        thrownError = error;
+      }
+
+      assert.strictEqual(thrownError, conflict);
+    });
 
     it('should include expected btree indexes for key collections', async function () {
       // Wait for MongoDB to build indexes (Meteor 3 async index creation)

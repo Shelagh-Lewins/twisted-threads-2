@@ -9,16 +9,11 @@ import { useHistory, useLocation } from 'react-router-dom';
 import queryString from 'query-string';
 import validateInteger from '../modules/validateInteger';
 import {
+  setPatternFilters,
   updateFilterHasIdlePicks,
   updateFilterHasMissedHole,
   updateFilterHoles,
-  updateFilterIsTwistNeutral,
-  updateFilterMaxColors,
-  updateFilterMaxTablets,
-  updateFilterMinColors,
-  updateFilterMinTablets,
   updateFilterPatternTypes,
-  updateFilterWillRepeat,
   updateFilterRemove,
 } from '../modules/pattern';
 import { changePage } from '../modules/page';
@@ -49,7 +44,7 @@ const PatternFilterForm = (props) => {
   } = props;
   const history = useHistory();
   const location = useLocation();
-  const searchTimeout = useRef(null);
+  const filterTimeout = useRef(null);
   const parsedQuery = queryString.parse(location.search);
   const searchTerm =
     typeof parsedQuery.search === 'string' ? parsedQuery.search : '';
@@ -74,8 +69,8 @@ const PatternFilterForm = (props) => {
 
   useEffect(
     () => () => {
-      if (searchTimeout.current) {
-        clearTimeout(searchTimeout.current);
+      if (filterTimeout.current) {
+        clearTimeout(filterTimeout.current);
       }
     },
     [],
@@ -106,8 +101,12 @@ const PatternFilterForm = (props) => {
       errors.maxTablets = maxTabletsError;
     }
 
-    if (values.maxTablets && values.maxTablets <= values.minTablets) {
-      errors.maxTablets = 'Must be > minimum tablets';
+    if (
+      values.maxTablets !== '' &&
+      values.minTablets !== '' &&
+      Number(values.maxTablets) < Number(values.minTablets)
+    ) {
+      errors.maxTablets = 'Must be >= minimum tablets';
     }
 
     const minColorsError = validateInteger({
@@ -160,28 +159,14 @@ const PatternFilterForm = (props) => {
     enableReinitialize: true,
     validate,
     onSubmit: (values) => {
-      if (searchTimeout.current) {
-        clearTimeout(searchTimeout.current);
+      if (filterTimeout.current) {
+        clearTimeout(filterTimeout.current);
       }
 
-      updateSearchInUrl(values.searchTerm);
-      dispatch(
-        updateFilterIsTwistNeutral(values.isTwistNeutral, values.searchTerm),
-      );
-      dispatch(updateFilterMinTablets(values.minTablets, values.searchTerm));
-      dispatch(updateFilterMaxTablets(values.maxTablets, values.searchTerm));
-      dispatch(updateFilterMinColors(values.minColors, values.searchTerm));
-      dispatch(updateFilterMaxColors(values.maxColors, values.searchTerm));
-      dispatch(updateFilterWillRepeat(values.willRepeat, values.searchTerm));
-      dispatch(
-        updateFilterHasMissedHole(
-          values.filterHasMissedHole,
-          values.searchTerm,
-        ),
-      );
-      dispatch(
-        updateFilterHasIdlePicks(values.filterHasIdlePicks, values.searchTerm),
-      );
+      const submittedSearchTerm = values.searchTerm.trim();
+
+      dispatch(setPatternFilters(values));
+      updateSearchInUrl(submittedSearchTerm);
     },
   });
 
@@ -205,7 +190,7 @@ const PatternFilterForm = (props) => {
 
     setFieldValue(fieldName, checked);
     updateSearchInUrl(formik.values.searchTerm);
-    dispatch(updateFilter(checked, formik.values.searchTerm));
+    dispatch(updateFilter(checked));
   };
 
   const handleChangeFilterHasMissedHole = handleChangeFeatureFilter(
@@ -218,13 +203,13 @@ const PatternFilterForm = (props) => {
   );
 
   const applyMultiSelectFilter = (fieldName, values, updateFilter) => {
-    if (searchTimeout.current) {
-      clearTimeout(searchTimeout.current);
+    if (filterTimeout.current) {
+      clearTimeout(filterTimeout.current);
     }
 
     setFieldValue(fieldName, values);
     updateSearchInUrl(formik.values.searchTerm);
-    dispatch(updateFilter(values, formik.values.searchTerm));
+    dispatch(updateFilter(values));
   };
 
   const handleChangeFilterHoles = (e) => {
@@ -253,24 +238,16 @@ const PatternFilterForm = (props) => {
     );
   };
 
-  const setFilterTimeout = () => {
-    clearTimeout(global.tabletFilterTimeout);
-
-    global.tabletFilterTimeout = setTimeout(() => {
-      formik.handleSubmit();
-    }, 1000);
+  const setFilterTimeout = (delay = 1000) => {
+    clearTimeout(filterTimeout.current);
+    filterTimeout.current = setTimeout(formik.submitForm, delay);
   };
 
   const handleChangeSearch = (e) => {
     const { value } = e.target;
 
     setFieldValue('searchTerm', value);
-    if (searchTimeout.current) {
-      clearTimeout(searchTimeout.current);
-    }
-    searchTimeout.current = setTimeout(() => {
-      updateSearchInUrl(value);
-    }, 500);
+    setFilterTimeout(500);
   };
 
   const handleChangeMinTablets = (e) => {
@@ -283,11 +260,10 @@ const PatternFilterForm = (props) => {
   const handleClearSearchAndFilters = () => {
     // it doesn't seem to be possible to set the input values to null or undefined
     // so use empty string for when no value is specified
-    if (searchTimeout.current) {
-      clearTimeout(searchTimeout.current);
-      searchTimeout.current = null;
+    if (filterTimeout.current) {
+      clearTimeout(filterTimeout.current);
+      filterTimeout.current = null;
     }
-    clearTimeout(global.tabletFilterTimeout);
     updateSearchInUrl('');
     setFieldValue('minTablets', '');
     setFieldValue('maxTablets', '');
@@ -300,7 +276,7 @@ const PatternFilterForm = (props) => {
     setFieldValue('filterHoles', []);
     setFieldValue('filterPatternTypes', []);
     setFieldValue('searchTerm', '');
-    dispatch(updateFilterRemove(''));
+    dispatch(updateFilterRemove());
     dispatch(changePage(0, history));
   };
 

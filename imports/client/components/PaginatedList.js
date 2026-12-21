@@ -29,41 +29,33 @@ class PaginatedList extends PureComponent {
 		});
 	}
 
-	componentDidUpdate(prevProps) {
+	componentDidUpdate() {
 		const {
 			currentPageNumber,
 			dispatch,
-			handlePaginationUpdate,
 			history,
+			itemCountReady = true,
 			itemCount,
 			itemsPerPage,
 		} = this.props;
-		const lastPage = Math.ceil(itemCount / itemsPerPage);
-		let runCallback = false;
-
-		// make sure the user is on a valid page
-		if (currentPageNumber === 0) {
-			dispatch(changePage(0, history));
-
-			runCallback = true;
-		} else if (itemCount > 0 && (currentPageNumber > (lastPage))) {
-			dispatch(changePage(lastPage - 1, history));
-
-			runCallback = true;
-		} else if (currentPageNumber !== prevProps.currentPageNumber) {
-			runCallback = true;
+		if (!itemCountReady) {
+			return;
 		}
 
-		if (runCallback && typeof handlePaginationUpdate === 'function') {
-			handlePaginationUpdate();
+		const lastPage = Math.ceil(itemCount / itemsPerPage);
+
+		// make sure the user is on a valid page
+		if (itemCount === 0 && currentPageNumber > 1) {
+			dispatch(changePage(0, history));
+		} else if (currentPageNumber === 0) {
+			dispatch(changePage(0, history));
+		} else if (itemCount > 0 && (currentPageNumber > (lastPage))) {
+			dispatch(changePage(lastPage - 1, history));
 		}
 	}
 
 	handleChangeItemPerPage = (event) => {
-		const {
-			dispatch,
-			handlePaginationUpdate,
-		} = this.props;
+		const { dispatch } = this.props;
 
 		dispatch(setItemsPerPage(parseInt(event.target.value, 10)));
 
@@ -71,30 +63,24 @@ class PaginatedList extends PureComponent {
 			'itemsPerPage': event.target.value,
 		});
 
-		if (typeof handlePaginationUpdate === 'function') {
-			handlePaginationUpdate();
-		}
 	}
 
 	handlePageClick = (data) => {
 		const {
 			dispatch,
-			handlePaginationUpdate,
 			history,
 		} = this.props;
 
 		dispatch(changePage(data.selected, history));
-
-		if (typeof handlePaginationUpdate === 'function') {
-			handlePaginationUpdate();
-		}
 	}
 
 	render() {
 		const {
 			children,
 			currentPageNumber,
+			itemCountReady = true,
 			itemCount,
+			resultCountLabel,
 			useForcePage,
 		} = this.props;
 		const { itemsPerPage } = this.state;
@@ -124,7 +110,7 @@ class PaginatedList extends PureComponent {
 
 		// unlike pattern pages, User page does not refresh on pagination
 		// so we must force both pagination instances to show the correct page number
-		const pagination = itemCount > itemsPerPage ? (
+		const pagination = itemCountReady && itemCount > itemsPerPage ? (
 			<Pagination
 				forcePage={useForcePage ? initialPage : undefined}
 				handlePageClick={this.handlePageClick}
@@ -135,6 +121,13 @@ class PaginatedList extends PureComponent {
 
 		return (
 			<div className="item-list">
+				{resultCountLabel && itemCountReady && (
+					<div className="result-count text-muted" role="status">
+						{itemCount === 0
+							? `No ${resultCountLabel}s found`
+							: `${itemCount} ${resultCountLabel}${itemCount === 1 ? '' : 's'} found`}
+					</div>
+				)}
 				{itemsPerPageSelect}
 				{pagination}
 				{children}
@@ -152,10 +145,11 @@ PaginatedList.propTypes = {
 	]),
 	'currentPageNumber': PropTypes.number,
 	'dispatch': PropTypes.func.isRequired,
-	'handlePaginationUpdate': PropTypes.func,
 	'history': PropTypes.objectOf(PropTypes.any).isRequired,
 	'itemCount': PropTypes.number.isRequired,
+	'itemCountReady': PropTypes.bool,
 	'itemsPerPage': PropTypes.number.isRequired,
+	'resultCountLabel': PropTypes.string,
 	'useForcePage': PropTypes.bool,
 };
 

@@ -7,9 +7,8 @@ import PageWrapper from '../components/PageWrapper';
 import store from '../modules/store';
 import {
   getIsLoading,
-  getPatternCount,
   setIsLoading,
-  updatePatternCountUserId,
+  setPatternCountUserId,
 } from '../modules/pattern';
 import { PatternPreviews, Patterns, Tags } from '../../modules/collection';
 import Loading from '../components/Loading';
@@ -17,8 +16,10 @@ import MainMenu from '../components/MainMenu';
 import PatternFilterForm from '../forms/PatternFilterForm';
 import PaginatedList from '../components/PaginatedList';
 import PatternList from '../components/PatternList';
+import PatternCountObserver from '../components/PatternCountObserver';
 
 import secondaryPatternSubscriptions from '../modules/secondaryPatternSubscriptions';
+import { isPatternCountCurrent } from '../modules/patternCount';
 import queryString from 'query-string';
 
 import './Home.scss';
@@ -30,21 +31,7 @@ class AllPatterns extends Component {
     super(props);
     const { dispatch } = props;
 
-    // bind onClick functions to provide context
-    const functionsToBind = ['handlePaginationUpdate'];
-
-    functionsToBind.forEach((functionName) => {
-      this[functionName] = this[functionName].bind(this);
-    });
-
-    dispatch(updatePatternCountUserId(undefined, this.props.searchTerm));
-  }
-
-  componentDidUpdate(prevProps) {
-    const { dispatch, searchTerm } = this.props;
-    if (searchTerm !== prevProps.searchTerm) {
-      dispatch(getPatternCount(searchTerm));
-    }
+    dispatch(setPatternCountUserId(undefined));
   }
 
   componentDidMount() {
@@ -55,12 +42,6 @@ class AllPatterns extends Component {
     document.body.classList.remove(bodyClass);
   }
 
-  handlePaginationUpdate() {
-    const { dispatch, searchTerm } = this.props;
-
-    dispatch(getPatternCount(searchTerm));
-  }
-
   render() {
     const {
       currentPageNumber,
@@ -68,16 +49,19 @@ class AllPatterns extends Component {
       errors,
       history,
       isLoading,
+      patternCountIsReady,
       isResultsLoading,
       patternCount,
       patternPreviews,
       patterns,
+      searchTerm,
       tags,
       users,
     } = this.props;
 
     return (
       <PageWrapper dispatch={dispatch} errors={errors}>
+        <PatternCountObserver searchTerm={searchTerm} />
         <MainMenu />
         <div className='menu-selected-area'>
           {isLoading && <Loading />}
@@ -103,9 +87,10 @@ class AllPatterns extends Component {
                 <PaginatedList
                   currentPageNumber={currentPageNumber}
                   dispatch={dispatch}
-                  handlePaginationUpdate={this.handlePaginationUpdate}
                   history={history}
                   itemCount={patternCount}
+                  itemCountReady={patternCountIsReady}
+                  resultCountLabel='pattern'
                 >
                   <PatternList
                     dispatch={dispatch}
@@ -148,6 +133,7 @@ AllPatterns.propTypes = {
   isResultsLoading: PropTypes.bool.isRequired,
   itemsPerPage: PropTypes.number.isRequired,
   patternCount: PropTypes.number.isRequired,
+  patternCountIsReady: PropTypes.bool.isRequired,
   patternPreviews: PropTypes.arrayOf(PropTypes.any).isRequired,
   patterns: PropTypes.arrayOf(PropTypes.any).isRequired,
   searchTerm: PropTypes.string.isRequired,
@@ -197,6 +183,10 @@ function mapStateToProps(state, ownProps) {
     itemsPerPage,
     pageSkip: (currentPageNumber - 1) * itemsPerPage,
     patternCount: state.pattern.patternCount,
+    patternCountIsReady: isPatternCountCurrent(state.pattern, {
+      ...state.pattern,
+      searchTerm,
+    }),
     searchTerm,
   };
 }
@@ -230,10 +220,8 @@ const Tracker = withTracker((props) => {
 
   Meteor.subscribe('tags');
 
-  let secondaryHandles;
-  const handle = Meteor.subscribe(
-    'patterns',
-    {
+  const secondaryHandles = secondaryPatternSubscriptions(patterns);
+  const handle = Meteor.subscribe('patterns', {
       filterHasIdlePicks,
       filterHasMissedHole,
       filterIsTwistNeutral,
@@ -247,13 +235,7 @@ const Tracker = withTracker((props) => {
       searchTerm,
       limit: itemsPerPage,
       skip: pageSkip,
-    },
-    {
-      onReady: () => {
-        secondaryHandles = secondaryPatternSubscriptions(patterns);
-      },
-    },
-  );
+  });
 
   if (isLoading && handle.ready() && secondaryHandles?.ready()) {
     setTimeout(() => {

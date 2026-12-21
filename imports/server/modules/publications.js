@@ -15,8 +15,7 @@ import {
   USER_FIELDS,
 } from '../../modules/parameters';
 import {
-  getPatternFilter,
-  getPatternSearchFilter,
+  getPatternQuery,
   nonEmptyStringCheck,
   positiveIntegerCheck,
 } from './utils';
@@ -153,34 +152,112 @@ Meteor.publish(
     check(limit, positiveIntegerCheck);
     check(skip, positiveIntegerCheck);
 
-    const patternSearchFilter = await getPatternSearchFilter(searchTerm);
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
+    });
 
-    return Patterns.find(
-      {
-        $and: [
-          getPatternFilter({
-            filterHasIdlePicks,
-            filterHasMissedHole,
-            filterIsTwistNeutral,
-            filterHoles,
-            filterMaxColors,
-            filterMaxTablets,
-            filterMinColors,
-            filterMinTablets,
-            filterPatternTypes,
-            filterWillRepeat,
-          }),
-          patternSearchFilter,
-          getPatternPermissionQuery(this.userId),
-        ],
+    return Patterns.find(selector, {
+      fields: patternsFields,
+      sort: { nameSort: 1 },
+      skip,
+      limit,
+    });
+  },
+);
+
+Meteor.publish(
+  'patternCount',
+  async function ({
+    countId,
+    filterHasIdlePicks,
+    filterHasMissedHole,
+    filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
+    filterMaxTablets,
+    filterMinColors,
+    filterMinTablets,
+    filterPatternTypes,
+    filterWillRepeat,
+    searchTerm,
+    userId,
+  }) {
+    check(countId, nonEmptyStringCheck);
+    check(userId, Match.Maybe(String));
+
+    const publication = this;
+    let observer;
+    let stopped = false;
+    this.onStop(() => {
+      stopped = true;
+      observer?.stop();
+    });
+
+    if (userId && !(await Meteor.users.findOneAsync({ _id: userId }))) {
+      throw new Meteor.Error(
+        'get-pattern-count-user-not-found',
+        'Unable to get pattern count because the specified user did not exist',
+      );
+    }
+
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
+    });
+
+    if (stopped) {
+      return;
+    }
+
+    let count = 0;
+    let initializing = true;
+    observer = await Patterns.find(selector, {
+      fields: { _id: 1 },
+    }).observeChangesAsync({
+      added() {
+        count += 1;
+        if (!initializing) {
+          publication.changed('patternCounts', countId, { count });
+        }
       },
-      {
-        fields: patternsFields,
-        sort: { nameSort: 1 },
-        skip,
-        limit,
+      removed() {
+        count -= 1;
+        if (!initializing) {
+          publication.changed('patternCounts', countId, { count });
+        }
       },
-    );
+    });
+
+    if (stopped) {
+      observer.stop();
+      return;
+    }
+
+    this.added('patternCounts', countId, { count });
+    this.ready();
+    initializing = false;
   },
 );
 
@@ -277,34 +354,27 @@ Meteor.publish(
     check(limit, positiveIntegerCheck);
     check(skip, positiveIntegerCheck);
 
-    const patternSearchFilter = await getPatternSearchFilter(searchTerm);
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
+    });
 
-    const patternsToPublish = Patterns.find(
-      {
-        $and: [
-          getPatternFilter({
-            filterHasIdlePicks,
-            filterHasMissedHole,
-            filterIsTwistNeutral,
-            filterHoles,
-            filterMaxColors,
-            filterMaxTablets,
-            filterMinColors,
-            filterMinTablets,
-            filterPatternTypes,
-            filterWillRepeat,
-          }),
-          patternSearchFilter,
-          getPatternPermissionQuery(this.userId),
-        ],
-      },
-      {
-        fields: patternsFields,
-        sort: { createdAt: -1 },
-        skip,
-        limit,
-      },
-    );
+    const patternsToPublish = Patterns.find(selector, {
+      fields: patternsFields,
+      sort: { createdAt: -1 },
+      skip,
+      limit,
+    });
 
     return patternsToPublish;
   },
@@ -356,43 +426,50 @@ Meteor.publish(
     check(userId, nonEmptyStringCheck);
 
     const self = this;
-    const patternSearchFilter = await getPatternSearchFilter(searchTerm);
-
-    const patternsToPublish = await Patterns.find(
-      {
-        $and: [
-          getPatternFilter({
-            filterHasIdlePicks,
-            filterHasMissedHole,
-            filterIsTwistNeutral,
-            filterHoles,
-            filterMaxColors,
-            filterMaxTablets,
-            filterMinColors,
-            filterMinTablets,
-            filterPatternTypes,
-            filterWillRepeat,
-          }),
-          patternSearchFilter,
-          { createdBy: userId },
-          getPatternPermissionQuery(this.userId),
-        ],
-      },
-      {
-        fields: patternsFields,
-        sort: { nameSort: 1 },
-        skip,
-        limit,
-      },
-    ).fetchAsync();
-
-    // this is a hack to differentiate paginated list data from (for example) patterns loaded as part of Set data. Stopping the patternsById subscription does not remove the patterns from Minimongo and I can't work out why, so the client needs a way to filter data for pages.
-    patternsToPublish.forEach((pattern) => {
-      // eslint-disable-next-line no-param-reassign
-      pattern.pagesData = true;
-      self.added('patterns', pattern._id, pattern);
+    let observer;
+    let stopped = false;
+    this.onStop(() => {
+      stopped = true;
+      observer?.stop();
+    });
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
     });
 
+    if (stopped) {
+      return;
+    }
+
+    observer = Patterns.find(selector, {
+      fields: patternsFields,
+      sort: { nameSort: 1 },
+      skip,
+      limit,
+    }).observeChanges({
+      added(_id, fields) {
+        self.added('patterns', _id, { ...fields, pagesData: true });
+      },
+      changed(_id, fields) {
+        self.changed('patterns', _id, fields);
+      },
+      removed(_id) {
+        self.removed('patterns', _id);
+      },
+    });
+
+    // this is a hack to differentiate paginated list data from (for example) patterns loaded as part of Set data. Stopping the patternsById subscription does not remove the patterns from Minimongo and I can't work out why, so the client needs a way to filter data for pages.
     self.ready();
   },
 );

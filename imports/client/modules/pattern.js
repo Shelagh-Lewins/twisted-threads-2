@@ -56,6 +56,7 @@ const updeep = updeepModule.default || updeepModule;
 // and export them so other reducers can use them
 export const SET_PATTERN_COUNT = 'SET_PATTERN_COUNT';
 export const SET_PATTERN_COUNT_USERID = 'SET_PATTERN_COUNT_USERID';
+export const SET_PATTERN_COUNT_REQUEST_ID = 'SET_PATTERN_COUNT_REQUEST_ID';
 export const SET_ISLOADING = 'SET_ISLOADING';
 export const SET_PATTERN_ID = 'SET_PATTERN_ID';
 export const SET_WEAVING_INSTRUCTIONS = 'SET_WEAVING_INSTRUCTIONS';
@@ -130,6 +131,7 @@ export const SET_FILTER_MIN_TABLETS = 'SET_FILTER_MIN_TABLETS';
 export const SET_FILTER_WILL_REPEAT = 'SET_FILTER_WILL_REPEAT';
 export const SET_FILTER_HOLES = 'SET_FILTER_HOLES';
 export const SET_FILTER_PATTERN_TYPES = 'SET_FILTER_PATTERN_TYPES';
+export const SET_PATTERN_FILTERS = 'SET_PATTERN_FILTERS';
 export const REMOVE_PATTERN_FILTERS = 'REMOVE_PATTERN_FILTERS';
 
 // tracking aids
@@ -140,110 +142,40 @@ export const UPDATE_TABLET_GUIDES = 'UPDATE_TABLET_GUIDES';
 // ////////////////////////////
 // Actions that change the Store
 
-// used in pagination
-// should the pattern count only include patterns belonging to a particular user?
-// userId is mainly used for filters, so number of patterns can be checked without the component knowing the userId
+// The count observer uses this to scope the count to a user's patterns.
 export function setPatternCountUserId(userId) {
   return {
     type: SET_PATTERN_COUNT_USERID,
-    payload: userId,
+    payload: { userId, requestId: getNextPatternCountRequestId() },
   };
 }
 
-export function setPatternCount(patternCount) {
+let patternCountRequestSequence = 0;
+
+function getNextPatternCountRequestId() {
+  patternCountRequestSequence += 1;
+  return patternCountRequestSequence;
+}
+
+function setPatternCountRequestId(requestId) {
   return {
-    type: SET_PATTERN_COUNT,
-    payload: patternCount,
+    type: SET_PATTERN_COUNT_REQUEST_ID,
+    payload: requestId,
   };
 }
 
-// use this function when the userId hasn't changed, just the number of tablets, e.g. filters
-export const getPatternCount = (searchTerm) => (dispatch, getState) => {
-  const {
-    filterHasIdlePicks,
-    filterHasMissedHole,
-    filterIsTwistNeutral,
-    filterHoles,
-    filterMaxColors,
-    filterMaxTablets,
-    filterMinColors,
-    filterMinTablets,
-    filterPatternTypes,
-    filterWillRepeat,
-    patternCountUserId,
-  } = getState().pattern;
-
-  Meteor.call(
-    'pattern.getPatternCount',
-    {
-      filterHasIdlePicks,
-      filterHasMissedHole,
-      filterIsTwistNeutral,
-      filterHoles,
-      filterMaxColors,
-      filterMaxTablets,
-      filterMinColors,
-      filterMinTablets,
-      filterPatternTypes,
-      filterWillRepeat,
-      searchTerm,
-      userId: patternCountUserId,
-    },
-    (error, result) => {
-      if (error) {
-        return dispatch(logErrors({ 'get pattern count': error.reason }));
-      }
-
-      dispatch(setPatternCount(result));
-    },
-  );
+export const invalidatePatternCountRequest = () => (dispatch) => {
+  const requestId = getNextPatternCountRequestId();
+  dispatch(setPatternCountRequestId(requestId));
+  return requestId;
 };
 
-// User.js needs to set pattern count immediately
-export const updatePatternCountUserId = (userId, searchTerm) =>
-  (dispatch, getState) => {
-    const {
-      filterHasIdlePicks,
-      filterHasMissedHole,
-      filterIsTwistNeutral,
-      filterHoles,
-      filterMaxColors,
-      filterMaxTablets,
-      filterMinColors,
-      filterMinTablets,
-      filterPatternTypes,
-      filterWillRepeat,
-    } = getState().pattern;
-
-    // better to show no pagination briefly than pagination from previous page
-    dispatch(setPatternCount(0));
-    dispatch(setPatternCountUserId(userId));
-
-    Meteor.call(
-      'pattern.getPatternCount',
-      {
-        filterHasIdlePicks,
-        filterHasMissedHole,
-        filterIsTwistNeutral,
-        filterHoles,
-        filterMaxColors,
-        filterMaxTablets,
-        filterMinColors,
-        filterMinTablets,
-        filterPatternTypes,
-        filterWillRepeat,
-        searchTerm,
-        userId,
-      },
-      (error, result) => {
-        if (error) {
-          return dispatch(logErrors({ 'update pattern count': error.reason }));
-        }
-
-        dispatch(setPatternCount(result));
-      },
-    );
+export function setPatternCount(patternCount, requestId, queryKey) {
+  return {
+    type: SET_PATTERN_COUNT,
+    payload: { patternCount, requestId, queryKey },
   };
+}
 
 // waiting for data subscription to be ready
 export function setIsLoading(isLoading) {
@@ -2195,10 +2127,9 @@ export function setFilterIsTwistNeutral(isTwistNeutral) {
   };
 }
 
-export function updateFilterIsTwistNeutral(isTwistNeutral, searchTerm) {
+export function updateFilterIsTwistNeutral(isTwistNeutral) {
   return (dispatch) => {
     dispatch(setFilterIsTwistNeutral(isTwistNeutral));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2209,10 +2140,9 @@ export function setFilterWillRepeat(willRepeat) {
   };
 }
 
-export function updateFilterWillRepeat(willRepeat, searchTerm) {
+export function updateFilterWillRepeat(willRepeat) {
   return (dispatch) => {
     dispatch(setFilterWillRepeat(willRepeat));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2223,10 +2153,9 @@ export function setFilterHasMissedHole(hasMissedHole) {
   };
 }
 
-export function updateFilterHasMissedHole(hasMissedHole, searchTerm) {
+export function updateFilterHasMissedHole(hasMissedHole) {
   return (dispatch) => {
     dispatch(setFilterHasMissedHole(hasMissedHole));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2237,10 +2166,9 @@ export function setFilterHasIdlePicks(hasIdlePicks) {
   };
 }
 
-export function updateFilterHasIdlePicks(hasIdlePicks, searchTerm) {
+export function updateFilterHasIdlePicks(hasIdlePicks) {
   return (dispatch) => {
     dispatch(setFilterHasIdlePicks(hasIdlePicks));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2251,10 +2179,9 @@ export function setFilterHoles(holes) {
   };
 }
 
-export function updateFilterHoles(holes, searchTerm) {
+export function updateFilterHoles(holes) {
   return (dispatch) => {
     dispatch(setFilterHoles(holes));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2265,10 +2192,9 @@ export function setFilterPatternTypes(patternTypes) {
   };
 }
 
-export function updateFilterPatternTypes(patternTypes, searchTerm) {
+export function updateFilterPatternTypes(patternTypes) {
   return (dispatch) => {
     dispatch(setFilterPatternTypes(patternTypes));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2288,7 +2214,7 @@ export function setFilterMaxColors(maxColors) {
   };
 }
 
-export function updateFilterMaxColors(maxColors, searchTerm) {
+export function updateFilterMaxColors(maxColors) {
   return (dispatch) => {
     const value = maxColors === '' ? undefined : Number(maxColors);
 
@@ -2302,11 +2228,10 @@ export function updateFilterMaxColors(maxColors, searchTerm) {
     }
 
     dispatch(setFilterMaxColors(value));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
-export function updateFilterMaxTablets(maxTablets, searchTerm) {
+export function updateFilterMaxTablets(maxTablets) {
   return (dispatch, getState) => {
     const value = parseFloat(maxTablets, 10);
 
@@ -2320,7 +2245,6 @@ export function updateFilterMaxTablets(maxTablets, searchTerm) {
     }
 
     dispatch(setFilterMaxTablets(value));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2331,7 +2255,7 @@ export function setFilterMinColors(minColors) {
   };
 }
 
-export function updateFilterMinColors(minColors, searchTerm) {
+export function updateFilterMinColors(minColors) {
   return (dispatch) => {
     const value = minColors === '' ? undefined : Number(minColors);
 
@@ -2345,7 +2269,6 @@ export function updateFilterMinColors(minColors, searchTerm) {
     }
 
     dispatch(setFilterMinColors(value));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2356,7 +2279,7 @@ export function setFilterMinTablets(minTablets) {
   };
 }
 
-export function updateFilterMinTablets(minTablets, searchTerm) {
+export function updateFilterMinTablets(minTablets) {
   return (dispatch, getState) => {
     const value = parseFloat(minTablets, 10);
 
@@ -2370,7 +2293,6 @@ export function updateFilterMinTablets(minTablets, searchTerm) {
     }
 
     dispatch(setFilterMinTablets(value));
-    dispatch(getPatternCount(searchTerm));
   };
 }
 
@@ -2382,20 +2304,42 @@ export function removePatternFilters() {
       filterHasMissedHole: false,
       filterIsTwistNeutral: false,
       filterHoles: [],
-      maxColors: undefined,
-      maxTablets: undefined,
-      minColors: undefined,
-      minTablets: undefined,
+      filterMaxColors: undefined,
+      filterMaxTablets: undefined,
+      filterMinColors: undefined,
+      filterMinTablets: undefined,
       filterPatternTypes: [],
       filterWillRepeat: false,
     },
   };
 }
 
-export function updateFilterRemove(searchTerm) {
+export function updateFilterRemove() {
   return (dispatch) => {
     dispatch(removePatternFilters());
-    dispatch(getPatternCount(searchTerm));
+  };
+}
+
+export function setPatternFilters(filters) {
+  const toOptionalNumber = (value) =>
+    value === '' || value === null || value === undefined
+      ? undefined
+      : Number(value);
+
+  return {
+    type: SET_PATTERN_FILTERS,
+    payload: {
+      filterHasIdlePicks: filters.filterHasIdlePicks,
+      filterHasMissedHole: filters.filterHasMissedHole,
+      filterIsTwistNeutral: filters.isTwistNeutral,
+      filterHoles: filters.filterHoles,
+      filterMaxColors: toOptionalNumber(filters.maxColors),
+      filterMaxTablets: toOptionalNumber(filters.maxTablets),
+      filterMinColors: toOptionalNumber(filters.minColors),
+      filterMinTablets: toOptionalNumber(filters.minTablets),
+      filterPatternTypes: filters.filterPatternTypes,
+      filterWillRepeat: filters.willRepeat,
+    },
   };
 }
 
@@ -2479,6 +2423,9 @@ const initialPatternState = {
   isLoading: true,
   palette: [],
   patternCount: 0,
+  patternCountRequestId: 0,
+  patternCountResultRequestId: undefined,
+  patternCountQueryKey: undefined,
   patternCountUserId: undefined,
   patternDataReady: false,
   patternDesign: undefined,
@@ -2500,11 +2447,36 @@ const initialPatternState = {
 export default function pattern(state = initialPatternState, action) {
   switch (action.type) {
     case SET_PATTERN_COUNT: {
-      return updeep({ patternCount: action.payload }, state);
+      if (action.payload.requestId !== state.patternCountRequestId) {
+        return state;
+      }
+
+      return updeep(
+        {
+          patternCount: action.payload.patternCount,
+          patternCountResultRequestId: action.payload.requestId,
+          patternCountQueryKey: action.payload.queryKey,
+        },
+        state,
+      );
+    }
+
+    case SET_PATTERN_COUNT_REQUEST_ID: {
+      return updeep({ patternCountRequestId: action.payload }, state);
     }
 
     case SET_PATTERN_COUNT_USERID: {
-      return updeep({ patternCountUserId: action.payload }, state);
+      const { requestId, userId } = action.payload;
+      const userChanged = userId !== state.patternCountUserId;
+
+      return updeep(
+        {
+          patternCountRequestId: requestId,
+          patternCountUserId: userId,
+          ...(userChanged ? { patternCount: 0 } : {}),
+        },
+        state,
+      );
     }
 
     case SET_ISLOADING: {
@@ -4141,6 +4113,10 @@ export default function pattern(state = initialPatternState, action) {
 
     case SET_FILTER_IS_TWIST_NEUTRAL: {
       return updeep({ filterIsTwistNeutral: action.payload }, state);
+    }
+
+    case SET_PATTERN_FILTERS: {
+      return updeep(action.payload, state);
     }
 
     case SET_FILTER_HAS_IDLE_PICKS: {

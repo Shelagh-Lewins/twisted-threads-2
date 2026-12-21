@@ -429,6 +429,33 @@ if (Meteor.isServer) {
 
         assert.equal(count, 1);
       });
+      it('applies missed-hole and idle-pick filters to counts', async () => {
+        const currentUser = await stubUser();
+        await createPattern({
+          name: 'Idle pattern',
+          createdBy: currentUser._id,
+          hasIdlePicks: true,
+        });
+        await createPattern({
+          name: 'Missed-hole pattern',
+          createdBy: currentUser._id,
+          hasMissedHole: true,
+        });
+
+        const idleCount = await callMethodWithUser(
+          currentUser._id,
+          'pattern.getPatternCount',
+          { filterHasIdlePicks: true },
+        );
+        const missedHoleCount = await callMethodWithUser(
+          currentUser._id,
+          'pattern.getPatternCount',
+          { filterHasMissedHole: true },
+        );
+
+        assert.equal(idleCount, 1);
+        assert.equal(missedHoleCount, 1);
+      });
     });
 
     describe('pattern.copy method', () => {

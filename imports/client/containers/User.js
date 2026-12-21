@@ -8,11 +8,11 @@ import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import store from '../modules/store';
 import {
-  getPatternCount,
   getIsLoading,
   setIsLoading,
-  updatePatternCountUserId,
+  setPatternCountUserId,
 } from '../modules/pattern';
+import { isPatternCountCurrent } from '../modules/patternCount';
 import {
   addColorBook,
   copyColorBook,
@@ -41,6 +41,7 @@ import MainMenu from '../components/MainMenu';
 import PatternFilterForm from '../forms/PatternFilterForm';
 import PaginatedList from '../components/PaginatedList';
 import PatternList from '../components/PatternList';
+import PatternCountObserver from '../components/PatternCountObserver';
 import PageWrapper from '../components/PageWrapper';
 import ColorBookSummary from '../components/ColorBookSummary';
 import AddColorBookForm from '../forms/AddColorBookForm';
@@ -62,7 +63,7 @@ class User extends PureComponent {
   constructor(props) {
     super(props);
 
-    const { _id, dispatch, searchTerm } = props;
+    const { _id, dispatch } = props;
 
     this.state = {
       gotUser: false,
@@ -89,7 +90,7 @@ class User extends PureComponent {
 
     this.patternsRef = React.createRef();
 
-    dispatch(updatePatternCountUserId(_id, searchTerm));
+    dispatch(setPatternCountUserId(_id));
   }
 
   componentDidMount() {
@@ -97,7 +98,7 @@ class User extends PureComponent {
   }
 
   componentDidUpdate(prevProps) {
-    const { _id, colorBookAdded, dispatch, searchTerm, user } = this.props;
+    const { _id, colorBookAdded, dispatch, user } = this.props;
     const { gotUser, isLoading } = this.state;
 
     // wait for user details to load
@@ -109,9 +110,7 @@ class User extends PureComponent {
 
     if (gotUser && _id !== prevProps._id) {
       dispatch(setIsLoading(true));
-      dispatch(updatePatternCountUserId(_id, searchTerm));
-    } else if (searchTerm !== prevProps.searchTerm) {
-      dispatch(getPatternCount(searchTerm));
+      dispatch(setPatternCountUserId(_id));
     }
 
     // automatically select a new color book
@@ -126,7 +125,7 @@ class User extends PureComponent {
   componentWillUnmount() {
     const { dispatch } = this.props;
     document.body.classList.remove(bodyClass);
-    dispatch(updatePatternCountUserId());
+    dispatch(setPatternCountUserId(undefined));
   }
 
   onChangeColorBookIsPublic = ({ _id, isPublic }) => {
@@ -304,9 +303,11 @@ class User extends PureComponent {
       dispatch,
       history,
       isPatternsLoading,
+      patternCountIsReady,
       patterns,
       patternPreviews,
       patternCount,
+      searchTerm,
       tags,
       user,
     } = this.props;
@@ -314,6 +315,7 @@ class User extends PureComponent {
 
     return (
       <>
+        <PatternCountObserver searchTerm={searchTerm} />
         {!showAddPatternForm && (
           <>
             <PatternFilterForm />
@@ -329,9 +331,10 @@ class User extends PureComponent {
               <PaginatedList
                 currentPageNumber={currentPageNumber}
                 dispatch={dispatch}
-                handlePaginationUpdate={() => {}}
                 history={history}
                 itemCount={patternCount}
+                itemCountReady={patternCountIsReady}
+                resultCountLabel='pattern'
               >
                 <PatternList
                   dispatch={dispatch}
@@ -611,6 +614,7 @@ User.propTypes = {
   isVerified: PropTypes.bool.isRequired,
   itemsPerPage: PropTypes.number.isRequired,
   patternCount: PropTypes.number.isRequired,
+  patternCountIsReady: PropTypes.bool.isRequired,
   patternPreviews: PropTypes.arrayOf(PropTypes.any).isRequired,
   patterns: PropTypes.arrayOf(PropTypes.any).isRequired,
   patternsInSets: PropTypes.arrayOf(PropTypes.any).isRequired,
@@ -670,6 +674,11 @@ function mapStateToProps(state, ownProps) {
     itemsPerPage,
     pageSkip: (currentPageNumber - 1) * itemsPerPage,
     patternCount: state.pattern.patternCount,
+    patternCountIsReady: isPatternCountCurrent(state.pattern, {
+      ...state.pattern,
+      patternCountUserId: ownProps.match.params.id,
+      searchTerm,
+    }),
     searchTerm,
     tab: ownProps.match.params.tab || 'profile', // read the url parameter to choose the tab
   };
@@ -709,6 +718,8 @@ const Tracker = withTracker((props) => {
 
   switch (tab) {
     case 'sets':
+      handle = Meteor.subscribe('setsForUser', _id);
+
       // patterns contained in this user's visible sets
       sets = Sets.find(
         { createdBy: _id },
@@ -726,24 +737,21 @@ const Tracker = withTracker((props) => {
         ),
       );
 
+      const patternsHandle = Meteor.subscribe(
+        'patternsById',
+        patternsInSetsIds,
+      );
+
       patternsInSets = Patterns.find(
         { _id: { $in: patternsInSetsIds } },
         { sort: { nameSort: 1 } },
       ).fetch();
 
-      let secondaryHandles;
-      handle = Meteor.subscribe('setsForUser', _id, {
-        onReady: () => {
-          Meteor.subscribe('patternsById', patternsInSetsIds, {
-            onReady: () => {
-              secondaryHandles = secondaryPatternSubscriptions(patternsInSets);
-            },
-          });
-        },
-      });
-
-      // Store the handles for readiness check below
-      handle.secondaryHandles = secondaryHandles;
+      const secondaryHandles =
+        secondaryPatternSubscriptions(patternsInSets);
+      handle.secondaryHandles = {
+        ready: () => patternsHandle.ready() && secondaryHandles.ready(),
+      };
       break;
 
     case 'patterns':
@@ -758,32 +766,23 @@ const Tracker = withTracker((props) => {
         },
       ).fetch();
 
-      handle = Meteor.subscribe(
-        'userPatterns',
-        {
-          filterHasIdlePicks,
-          filterHasMissedHole,
-          filterIsTwistNeutral,
-          filterHoles,
-          filterMaxColors,
-          filterMaxTablets,
-          filterMinColors,
-          filterMinTablets,
-          filterPatternTypes,
-          filterWillRepeat,
-          searchTerm,
-          limit: itemsPerPage,
-          skip: pageSkip,
-          userId: _id,
-        },
-        {
-          onReady: () => {
-            const patternIds = patterns.map((pattern) => pattern._id);
-
-            Meteor.subscribe('patternPreviews', { patternIds }, _id);
-          },
-        },
-      );
+      handle = Meteor.subscribe('userPatterns', {
+        filterHasIdlePicks,
+        filterHasMissedHole,
+        filterIsTwistNeutral,
+        filterHoles,
+        filterMaxColors,
+        filterMaxTablets,
+        filterMinColors,
+        filterMinTablets,
+        filterPatternTypes,
+        filterWillRepeat,
+        searchTerm,
+        limit: itemsPerPage,
+        skip: pageSkip,
+        userId: _id,
+      });
+      handle.secondaryHandles = secondaryPatternSubscriptions(patterns);
       break;
 
     default:

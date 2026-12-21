@@ -209,6 +209,7 @@ function ThreadCounts(props) {
       </div>
       <div>
         <p>Total number of threads: {totalThreads}</p>
+        <p>Number of colours: {threadColorSummary.length}</p>
       </div>
     </div>
   );

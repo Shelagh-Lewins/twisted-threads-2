@@ -19,9 +19,9 @@ import expectedDoubleFacedThreading from './expectedDoubleFacedThreading.js';
 import expectedTwillThreading from './expectedTwillThreading.js';
 import sinon from 'sinon';
 
-const { getPatternSearchFeatures } = require(
-  '../../imports/modules/patternSearchFeatures',
-);
+const {
+  getPatternSearchFeatures,
+} = require('../../imports/modules/patternSearchFeatures');
 const {
   countThreadReferencesByPaletteIndex,
   getPatternThreadColorCount,
@@ -29,6 +29,9 @@ const {
   normalizePalette,
   normalizePaletteWithReport,
 } = require('../../imports/modules/threadColorCounts');
+const {
+  getPatternDerivedSourceSelector,
+} = require('../../imports/modules/patternDerivedFields');
 
 describe('utils.js basic unit tests', () => {
   describe('thread color counts', () => {
@@ -41,7 +44,10 @@ describe('utils.js basic unit tests', () => {
         leftBorder: { threading: [[3]] },
         palette: ['#abc', '#AABBCC', '#123456', '#ff0000', '#000000'],
         rightBorder: { threading: [[3, -1]] },
-        threading: [[0, 0, 1, -1], [2, 2]],
+        threading: [
+          [0, 0, 1, -1],
+          [2, 2],
+        ],
         weftColor: 4,
       };
       const threadColorCount = getPatternThreadColorCount(pattern);
@@ -910,9 +916,7 @@ describe('utils.js basic unit tests', () => {
     });
 
     it('rejects color-count filters outside the palette range', () => {
-      expect(() =>
-        utils.getPatternFilter({ filterMinColors: 17 }),
-      ).to.throw();
+      expect(() => utils.getPatternFilter({ filterMinColors: 17 })).to.throw();
     });
 
     it('should clamp min and max tablets to allowed range', () => {
@@ -984,6 +988,24 @@ describe('utils.js basic unit tests', () => {
           },
         }),
       ).to.deep.equal({ hasMissedHole: false, hasIdlePicks: false });
+    });
+  });
+
+  describe('pattern derived field selectors', () => {
+    it('matches present source fields and requires optional fields to stay absent', () => {
+      const sourcePattern = {
+        palette: ['#000000'],
+        patternDesign: { weavingInstructions: [] },
+        threading: [[0]],
+      };
+
+      expect(getPatternDerivedSourceSelector(sourcePattern)).to.deep.equal({
+        leftBorder: { $exists: false },
+        palette: ['#000000'],
+        patternDesign: { weavingInstructions: [] },
+        rightBorder: { $exists: false },
+        threading: [[0]],
+      });
     });
   });
 
