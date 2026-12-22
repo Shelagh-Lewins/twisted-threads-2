@@ -23,10 +23,10 @@ function ShowVerticalGuides(props) {
   };
 
   const tabletGuidesTitle =
-    'Show guide lines after tablets. To set up guide lines, use the checkboxes above the interactive weaving chart';
+    'Show guide lines after selected tablets. To set up guide lines, use the checkboxes above the interactive weaving chart';
   const tabletGuidesLabel = (
     <>
-      Show guide lines after tablets <span className='key vertical-guide' />
+      Show guide lines after selected tablets <span className='key vertical-guide' />
       <br />
       To set up guide lines, use the checkboxes above the interactive weaving
       chart

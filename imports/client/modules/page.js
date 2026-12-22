@@ -23,16 +23,18 @@ export function setItemsPerPage(value) {
   };
 }
 
-export const changePage = (newPageNumber, history) => (dispatch) => {
-  const query = queryString.parse(history.location.search);
-  query.page = newPageNumber + 1;
+export const changePage =
+  (newPageNumber, history, { replace = false } = {}) =>
+  () => {
+    const query = queryString.parse(history.location.search);
+    query.page = newPageNumber + 1;
 
-  history.push({
-    pathname: history.location.pathname,
-    search: `?${queryString.stringify(query)}`,
-    hash: history.location.hash,
-  });
-};
+    history[replace ? 'replace' : 'push']({
+      pathname: history.location.pathname,
+      search: `?${queryString.stringify(query)}`,
+      hash: history.location.hash,
+    });
+  };
 
 export function setPatternForSetsList(patternId) {
   return {
@@ -51,7 +53,7 @@ export const getSelectedMainMenuItem = (state) =>
 const initialPageState = {
   patternForSetsList: '',
   selectedMainMenuItem: '',
-  itemsPerPage: ALLOWED_ITEMS_PER_PAGE[2],
+  itemsPerPage: ALLOWED_ITEMS_PER_PAGE[1],
 };
 
 // state updates

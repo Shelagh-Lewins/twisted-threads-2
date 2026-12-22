@@ -46,6 +46,11 @@
 		}
 	}
 
+	.form-control.filter-active:not(.is-invalid) {
+		background-color: #e7f1ff;
+		border-color: $color-focus;
+	}
+
 	.pattern-filter-options-row {
 		margin-bottom: 0;
 	}
@@ -74,14 +79,23 @@
 
 	.pattern-filter-option {
 		align-items: center;
+		border: 1px solid transparent;
+		border-radius: 4px;
 		display: inline-flex;
 		gap: 4px;
 		margin: 0;
+		padding: 3px 6px;
 
 		input {
 			margin: 0;
 			width: auto;
 		}
+	}
+
+	.pattern-filter-option.filter-active,
+	.filter-checkbox .checkbox-label.filter-active {
+		background-color: #e7f1ff;
+		border-color: $color-focus;
 	}
 
 	.form-group {
@@ -103,15 +117,26 @@
 		clear: both;
 		width: 100%;
 
-		label {
-			width: 100%;
+		.checkbox-label {
+			align-items: flex-start;
+			border: 1px solid transparent;
+			border-radius: 4px;
+			display: inline-flex;
+			max-width: 100%;
+			padding: 4px 8px;
+			width: fit-content;
 		}
 
 		input {
-			float: left;
+			flex: 0 0 auto;
+			float: none;
 			height: 1.5rem;
-			margin-right: 8px;
+			margin: 2px 8px 0 0;
 			width: auto;
+		}
+
+		.checkbox-name {
+			min-width: 0;
 		}
 	}
 

@@ -68,6 +68,19 @@ if (Meteor.isServer) {
         await PatternPreviews.rawCollection().indexInformation();
       const imagesInfo = await PatternImages.rawCollection().indexInformation();
 
+      assert.deepEqual(patternsInfo.public_pattern_name_page, [
+        ['isPublic', 1],
+        ['nameSort', 1],
+        ['_id', 1],
+        ['numberOfTablets', 1],
+      ]);
+      assert.deepEqual(patternsInfo.public_pattern_date_page, [
+        ['isPublic', 1],
+        ['createdAt', -1],
+        ['_id', 1],
+        ['numberOfTablets', 1],
+      ]);
+
       // check keys exist by index name containing the field name
       const hasIndex = (info, fieldName) =>
         Object.keys(info).some((k) => k.indexOf(fieldName) !== -1);
@@ -106,11 +119,21 @@ if (Meteor.isServer) {
 
       // Verify critical compound indexes for query performance
       assert.isTrue(
-        hasCompoundIndex(patternsInfo, 'isPublic', 'numberOfTablets', 'nameSort'),
+        hasCompoundIndex(
+          patternsInfo,
+          'isPublic',
+          'numberOfTablets',
+          'nameSort',
+        ),
         'Patterns should have isPublic+numberOfTablets+nameSort compound index',
       );
       assert.isTrue(
-        hasCompoundIndex(patternsInfo, 'isPublic', 'numberOfTablets', 'createdAt'),
+        hasCompoundIndex(
+          patternsInfo,
+          'isPublic',
+          'numberOfTablets',
+          'createdAt',
+        ),
         'Patterns should have isPublic+numberOfTablets+createdAt compound index',
       );
       assert.isTrue(

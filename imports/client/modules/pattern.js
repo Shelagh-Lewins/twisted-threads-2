@@ -3,6 +3,8 @@
 // And also for Pattern page state
 // import * as svg from 'save-svg-as-png';
 import { createSelector } from 'reselect';
+import { Meteor } from 'meteor/meteor';
+import { Patterns } from '../../modules/collection';
 // import createCachedSelector from 're-reselect';
 import { logErrors, clearErrors } from './errors';
 import {
@@ -34,15 +36,26 @@ import {
   DOUBLE_FACED_THREADING,
   MAX_TABLETS,
 } from '../../modules/parameters';
+import {
+  changesPatternLayout,
+  getPatternLayoutRevision,
+  usesPatternLayout,
+} from '../../modules/patternLayout';
+import { getChartToggleValues } from '../../modules/patternChartToggle';
 import getColorsForRolesByTablet from '../../modules/getColorsForRolesByTablet';
 import patternAsText from './patternAsText';
 import newPatternFromFile from './newPatternFromFile';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
+import {
+  insertBorderRows,
+  removeBorderRows,
+} from '../../modules/borderRows';
 import filenamify from 'filenamify';
 import * as updeepModule from 'updeep';
 const {
   countThreadReferencesByPaletteIndex,
   getThreadColorSummaryByPaletteIndex,
+  isValidHexColor,
   normalizePaletteWithReport,
 } = require('../../modules/threadColorCounts');
 const updeep = updeepModule.default || updeepModule;
@@ -55,10 +68,10 @@ const updeep = updeepModule.default || updeepModule;
 // define action types so they are visible
 // and export them so other reducers can use them
 export const SET_PATTERN_COUNT = 'SET_PATTERN_COUNT';
-export const SET_PATTERN_COUNT_USERID = 'SET_PATTERN_COUNT_USERID';
 export const SET_PATTERN_COUNT_REQUEST_ID = 'SET_PATTERN_COUNT_REQUEST_ID';
 export const SET_ISLOADING = 'SET_ISLOADING';
 export const SET_PATTERN_ID = 'SET_PATTERN_ID';
+const SET_PATTERN_EDIT_BLOCKED = 'SET_PATTERN_EDIT_BLOCKED';
 export const SET_WEAVING_INSTRUCTIONS = 'SET_WEAVING_INSTRUCTIONS';
 export const CLEAR_PATTERN_DATA = 'CLEAR_PATTERN_DATA';
 export const SET_PATTERN_DATA = 'SET_PATTERN_DATA';
@@ -121,16 +134,6 @@ export const UPDATE_REMOVE_WEAVING_ROWS = 'UPDATE_REMOVE_WEAVING_ROWS';
 export const UPDATE_ADD_TABLETS = 'UPDATE_ADD_TABLETS';
 export const UPDATE_REMOVE_TABLET = 'UPDATE_REMOVE_TABLET';
 
-export const SET_FILTER_IS_TWIST_NEUTRAL = 'SET_FILTER_IS_TWIST_NEUTRAL';
-export const SET_FILTER_HAS_IDLE_PICKS = 'SET_FILTER_HAS_IDLE_PICKS';
-export const SET_FILTER_HAS_MISSED_HOLE = 'SET_FILTER_HAS_MISSED_HOLE';
-export const SET_FILTER_MAX_COLORS = 'SET_FILTER_MAX_COLORS';
-export const SET_FILTER_MIN_COLORS = 'SET_FILTER_MIN_COLORS';
-export const SET_FILTER_MAX_TABLETS = 'SET_FILTER_MAX_TABLETS';
-export const SET_FILTER_MIN_TABLETS = 'SET_FILTER_MIN_TABLETS';
-export const SET_FILTER_WILL_REPEAT = 'SET_FILTER_WILL_REPEAT';
-export const SET_FILTER_HOLES = 'SET_FILTER_HOLES';
-export const SET_FILTER_PATTERN_TYPES = 'SET_FILTER_PATTERN_TYPES';
 export const SET_PATTERN_FILTERS = 'SET_PATTERN_FILTERS';
 export const REMOVE_PATTERN_FILTERS = 'REMOVE_PATTERN_FILTERS';
 
@@ -143,13 +146,6 @@ export const UPDATE_TABLET_GUIDES = 'UPDATE_TABLET_GUIDES';
 // Actions that change the Store
 
 // The count observer uses this to scope the count to a user's patterns.
-export function setPatternCountUserId(userId) {
-  return {
-    type: SET_PATTERN_COUNT_USERID,
-    payload: { userId, requestId: getNextPatternCountRequestId() },
-  };
-}
-
 let patternCountRequestSequence = 0;
 
 function getNextPatternCountRequestId() {
@@ -267,9 +263,11 @@ export function setPatternData({
   return {
     type: SET_PATTERN_DATA,
     payload: {
+      patternId: patternObj._id,
       createdBy,
       holes,
       includeInTwist,
+      layoutRevision: getPatternLayoutRevision(patternObj),
       tabletGuides: combinedTabletGuides,
       numberOfRows,
       numberOfTablets,
@@ -501,8 +499,15 @@ export const getIncludeInTwist = (state) => state.pattern.includeInTwist;
 export const getIncludeInTwistForTablet = (state, tabletIndex) =>
   state.pattern.includeInTwist && state.pattern.includeInTwist[tabletIndex]; // freehand patterns do not have includeInTwist; avoid error.
 
+export const getTabletGuides = createSelector(
+  (state) => state.pattern.tabletGuides,
+  (state) => state.pattern.localTabletGuides,
+  (tabletGuides, localTabletGuides) =>
+    tabletGuides?.map((guide, index) => localTabletGuides[index] ?? guide),
+);
+
 export const getShowGuideForTablet = (state, tabletIndex) =>
-  state.pattern.tabletGuides && state.pattern.tabletGuides[tabletIndex];
+  getTabletGuides(state)?.[tabletIndex];
 
 export const getOrientationForTablet = (state, tabletIndex) =>
   state.pattern.orientations[tabletIndex];
@@ -815,67 +820,141 @@ export const importPatternFromText =
     }
   };
 
+const pendingPatternEdits = new Map();
+
+export const hasPendingPatternEdits = (id) => pendingPatternEdits.has(id);
+
+export const isPatternEditBlocked = (state) =>
+  state.pattern.blockedPatternEdits.includes(getPatternId(state));
+
+function callPatternEdit(dispatch, getState, args, errorLabel) {
+  const { _id, data } = args;
+  let pending = pendingPatternEdits.get(_id);
+  if (pending?.blocked) return false;
+  if (!pending) {
+    pending = { count: 0, blocked: false, reload: false };
+    pendingPatternEdits.set(_id, pending);
+  }
+
+  const setBlocked = (blocked) => {
+    if (pending.blocked === blocked) return;
+    pending.blocked = blocked;
+    dispatch({ type: SET_PATTERN_EDIT_BLOCKED, payload: { _id, blocked } });
+  };
+
+  const changesLayout = changesPatternLayout(data.type);
+  const pattern = getState().pattern;
+  const expectedChartValues = getChartToggleValues(pattern, data, {
+    editor: true,
+  });
+  const togglesChart = expectedChartValues !== undefined;
+  const request = usesPatternLayout(data.type)
+    ? {
+        ...args,
+        layoutRevision: getPatternLayoutRevision(pattern),
+        expectedChartValues,
+      }
+    : args;
+  pending.count += 1;
+  if (changesLayout) setBlocked(true);
+
+  Meteor.apply(
+    'pattern.edit',
+    [request],
+    changesLayout || togglesChart ? { wait: true } : {},
+    (error) => {
+      pending.count -= 1;
+      pending.reload ||= Boolean(error) || changesLayout || togglesChart;
+      if (pending.count === 0) {
+        pendingPatternEdits.delete(_id);
+        const state = getState();
+        if (getPatternId(state) === _id) {
+          // DDP invokes this callback after the corresponding data is visible in Minimongo.
+          const savedPattern = Patterns.findOne(_id);
+          if (
+            savedPattern?.patternDesign &&
+            (pending.reload ||
+              getPatternLayoutRevision(savedPattern) !==
+                getPatternLayoutRevision(state.pattern))
+          ) {
+            dispatch(savePatternData(savedPattern));
+          }
+        }
+        setBlocked(false);
+      } else if (error) {
+        // Already submitted edits can settle before rebuilding the chart.
+        setBlocked(true);
+      }
+
+      if (error)
+        dispatch(logErrors({ [errorLabel]: error.reason || error.message }));
+    },
+  );
+
+  return true;
+}
+
 // Edit pattern
 // Pattern as a whole
 export function editIsPublic({ _id, isPublic }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editIsPublic',
-          isPublic,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editIsPublic',
+            isPublic,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit is public': error.reason }));
-        }
-      },
-    );
+        'edit is public',
+      )
+    )
+      return;
   };
 }
 
 // is pattern twist neutral?
 export function editPatternIsTwistNeutral({ _id, patternIsTwistNeutral }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editIsTwistNeutral',
-          isTwistNeutral: patternIsTwistNeutral,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editIsTwistNeutral',
+            isTwistNeutral: patternIsTwistNeutral,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit is twist neutral': error.reason }));
-        }
-      },
-    );
+        'edit is twist neutral',
+      )
+    )
+      return;
   };
 }
 
 // will pattern repeat?
 export function editPatternWillRepeat({ _id, patternWillRepeat }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editWillRepeat',
-          willRepeat: patternWillRepeat,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editWillRepeat',
+            willRepeat: patternWillRepeat,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit will repeat': error.reason }));
-        }
-      },
-    );
+        'edit will repeat',
+      )
+    )
+      return;
   };
 }
 
@@ -890,27 +969,25 @@ export function updateWeavingCellDirection(data) {
 
 // change direction of this row and all followiing rows
 export function editWeavingCellDirection({ _id, row, tablet }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editWeavingCellDirection',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editWeavingCellDirection',
+            row,
+            tablet,
+          },
           row,
           tablet,
         },
-        row,
-        tablet,
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit weaving cell direction': error.reason }),
-          );
-        }
-      },
-    );
+        'edit weaving cell direction',
+      )
+    )
+      return;
 
     dispatch(
       updateWeavingCellDirection({
@@ -935,26 +1012,24 @@ export function editWeavingCellNumberOfTurns({
   tablet,
   numberOfTurns,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editWeavingCellNumberOfTurns',
-          row,
-          tablet,
-          numberOfTurns,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row,
+            tablet,
+            numberOfTurns,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit weaving cell turns': error.reason }),
-          );
-        }
-      },
-    );
+        'edit weaving cell turns',
+      )
+    )
+      return;
 
     dispatch(
       updateWeavingCellNumberOfTurns({
@@ -977,24 +1052,22 @@ export function updateWeavingRowDirection(data) {
 }
 
 export function editWeavingRowDirection({ _id, row }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editWeavingRowDirection',
-          row,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editWeavingRowDirection',
+            row,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit weaving row direction': error.reason }),
-          );
-        }
-      },
-    );
+        'edit weaving row direction',
+      )
+    )
+      return;
 
     dispatch(
       updateWeavingRowDirection({
@@ -1014,26 +1087,24 @@ export function updateDoubleFacedChart(data) {
 }
 
 export function editDoubleFacedChart({ _id, rowIndex, tabletIndex }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editDoubleFacedChart',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
           _id,
-          rowIndex,
-          tabletIndex,
+          data: {
+            type: 'editDoubleFacedChart',
+            _id,
+            rowIndex,
+            tabletIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit double faced pattern chart': error.reason }),
-          );
-        }
-      },
-    );
+        'edit double faced pattern chart',
+      )
+    )
+      return;
 
     dispatch(
       updateDoubleFacedChart({
@@ -1060,27 +1131,25 @@ export function editTwillChart({
   tabletIndex,
   twillChart, // which chart to update
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editTwillChart',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
           _id,
-          rowIndex,
-          tabletIndex,
-          twillChart,
+          data: {
+            type: 'editTwillChart',
+            _id,
+            rowIndex,
+            tabletIndex,
+            twillChart,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit twill pattern chart': error.reason }),
-          );
-        }
-      },
-    );
+        'edit twill pattern chart',
+      )
+    )
+      return;
 
     dispatch(
       updateTwillChart({
@@ -1102,25 +1171,23 @@ export function updateTwillWeavingStartRow(data) {
 }
 
 export function editTwillWeavingStartRow({ _id, weavingStartRow }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editTwillWeavingStartRow',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
           _id,
-          weavingStartRow,
+          data: {
+            type: 'editTwillWeavingStartRow',
+            _id,
+            weavingStartRow,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit twill weaving start row': error.reason }),
-          );
-        }
-      },
-    );
+        'edit twill weaving start row',
+      )
+    )
+      return;
 
     dispatch(updateTwillWeavingStartRow(weavingStartRow));
   };
@@ -1154,28 +1221,26 @@ export function editFreehandCellThread({
   threadColor: selectedColorIndex,
   threadShape: selectedThread,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editFreehandCellThread',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
           _id,
-          row: rowIndex,
-          tablet: tabletIndex,
-          threadColor: selectedColorIndex,
-          threadShape: selectedThread,
+          data: {
+            type: 'editFreehandCellThread',
+            _id,
+            row: rowIndex,
+            tablet: tabletIndex,
+            threadColor: selectedColorIndex,
+            threadShape: selectedThread,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit freehand cell thread': error.reason }),
-          );
-        }
-      },
-    );
+        'edit freehand cell thread',
+      )
+    )
+      return;
 
     dispatch(
       updateFreehandCellThread({
@@ -1208,26 +1273,24 @@ export function editFreehandCellDirection({
   row: rowIndex,
   tablet: tabletIndex,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editFreehandCellDirection',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
           _id,
-          row: rowIndex,
-          tablet: tabletIndex,
+          data: {
+            type: 'editFreehandCellDirection',
+            _id,
+            row: rowIndex,
+            tablet: tabletIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit freehand cell direction': error.reason }),
-          );
-        }
-      },
-    );
+        'edit freehand cell direction',
+      )
+    )
+      return;
 
     dispatch(
       updateFreehandCellDirection({
@@ -1249,24 +1312,24 @@ export function updateAddWeavingRows(data) {
 }
 
 export function addWeavingRows({ _id, chartCell, insertNRows, insertRowsAt }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'addWeavingRows',
-          chartCell,
-          insertNRows,
-          insertRowsAt,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'addWeavingRows',
+            chartCell,
+            insertNRows,
+            insertRowsAt,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'add weaving row': error.reason }));
-        }
-      },
-    );
+        'add weaving row',
+      )
+    )
+      return;
 
     dispatch(
       updateAddWeavingRows({
@@ -1287,23 +1350,23 @@ export function updateRemoveWeavingRows(data) {
 }
 
 export function removeWeavingRows({ _id, removeNRows, removeRowsAt }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          removeNRows,
-          removeRowsAt,
-          type: 'removeWeavingRows',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            removeNRows,
+            removeRowsAt,
+            type: 'removeWeavingRows',
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'remove weaving row': error.reason }));
-        }
-      },
-    );
+        'remove weaving row',
+      )
+    )
+      return;
 
     dispatch(
       updateRemoveWeavingRows({
@@ -1412,25 +1475,23 @@ export function editThreadingCell({ _id, hole, tablet, colorIndex }) {
         break;
     }
 
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editThreadingCell',
-          holesToSet,
-          tablet,
-          colorIndex,
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editThreadingCell',
+            holesToSet,
+            tablet,
+            colorIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit threading cell direction': error.reason }),
-          );
-        }
-      },
-    );
+        'edit threading cell direction',
+      )
+    )
+      return;
 
     dispatch(
       updateThreadingCell({
@@ -1457,24 +1518,24 @@ export function addTablets({
   insertNTablets,
   insertTabletsAt,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'addTablets',
-          colorIndex,
-          insertNTablets,
-          insertTabletsAt,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'addTablets',
+            colorIndex,
+            insertNTablets,
+            insertTabletsAt,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'add tablets': error.reason }));
-        }
-      },
-    );
+        'add tablets',
+      )
+    )
+      return;
 
     dispatch(
       updateAddTablets({
@@ -1495,23 +1556,23 @@ export function updateRemoveTablet(data) {
 }
 
 export function removeTablet({ _id, tablet }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        tablet,
-        data: {
-          type: 'removeTablet',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
           tablet,
+          data: {
+            type: 'removeTablet',
+            tablet,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'remove tablet': error.reason }));
-        }
-      },
-    );
+        'remove tablet',
+      )
+    )
+      return;
 
     dispatch(
       updateRemoveTablet({
@@ -1535,26 +1596,22 @@ export function editIncludeInTwist({ _id, tablet }) {
 
     const tabletIncludeInTwist = !currentIncludeInTwist;
 
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'includeInTwist',
-          tablet,
-          tabletIncludeInTwist,
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'includeInTwist',
+            tablet,
+            tabletIncludeInTwist,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({
-              'update include tablet in twist calculations': error.reason,
-            }),
-          );
-        }
-      },
-    );
+        'update include tablet in twist calculations',
+      )
+    )
+      return;
 
     dispatch(
       updateIncludeInTwist({
@@ -1574,26 +1631,24 @@ export function addLeftBorderTablets({
   insertTabletsAt,
   colorIndex,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'addLeftBorderTablets',
-          insertNTablets,
-          insertTabletsAt,
-          colorIndex,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'addLeftBorderTablets',
+            insertNTablets,
+            insertTabletsAt,
+            colorIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'add left border tablets': error.reason }),
-          );
-        }
-      },
-    );
+        'add left border tablets',
+      )
+    )
+      return;
     dispatch({
       type: ADD_LEFT_BORDER_TABLETS,
       payload: { insertNTablets, insertTabletsAt, colorIndex },
@@ -1607,26 +1662,24 @@ export function addRightBorderTablets({
   insertTabletsAt,
   colorIndex,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'addRightBorderTablets',
-          insertNTablets,
-          insertTabletsAt,
-          colorIndex,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'addRightBorderTablets',
+            insertNTablets,
+            insertTabletsAt,
+            colorIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'add right border tablets': error.reason }),
-          );
-        }
-      },
-    );
+        'add right border tablets',
+      )
+    )
+      return;
     dispatch({
       type: ADD_RIGHT_BORDER_TABLETS,
       payload: { insertNTablets, insertTabletsAt, colorIndex },
@@ -1635,41 +1688,37 @@ export function addRightBorderTablets({
 }
 
 export function removeLeftBorderTablet({ _id, tablet }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: { type: 'removeLeftBorderTablet', tablet },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'remove left border tablet': error.reason }),
-          );
-        }
-      },
-    );
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: { type: 'removeLeftBorderTablet', tablet },
+        },
+        'remove left border tablet',
+      )
+    )
+      return;
     dispatch({ type: REMOVE_LEFT_BORDER_TABLET, payload: { tablet } });
   };
 }
 
 export function removeRightBorderTablet({ _id, tablet }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: { type: 'removeRightBorderTablet', tablet },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'remove right border tablet': error.reason }),
-          );
-        }
-      },
-    );
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: { type: 'removeRightBorderTablet', tablet },
+        },
+        'remove right border tablet',
+      )
+    )
+      return;
     dispatch({ type: REMOVE_RIGHT_BORDER_TABLET, payload: { tablet } });
   };
 }
@@ -1681,25 +1730,25 @@ export function editBorderThreadingCell({
   tablet,
   colorIndex,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editBorderThreadingCell',
-          side,
-          holesToSet,
-          tablet,
-          colorIndex,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editBorderThreadingCell',
+            side,
+            holesToSet,
+            tablet,
+            colorIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit border threading': error.reason }));
-        }
-      },
-    );
+        'edit border threading',
+      )
+    )
+      return;
     dispatch({
       type: UPDATE_BORDER_THREADING_CELL,
       payload: { side, holesToSet, tablet, colorIndex },
@@ -1715,25 +1764,23 @@ export function editBorderOrientation({ _id, side, tablet }) {
         : getState().pattern.rightBorder;
     const tabletOrientation = border.orientations[tablet] === '/' ? '\\' : '/'; // '/' = S, '\' = Z, consistent with main pattern
 
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editBorderOrientation',
-          side,
-          tablet,
-          tabletOrientation,
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editBorderOrientation',
+            side,
+            tablet,
+            tabletOrientation,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit border orientation': error.reason }),
-          );
-        }
-      },
-    );
+        'edit border orientation',
+      )
+    )
+      return;
     dispatch({
       type: UPDATE_BORDER_ORIENTATION,
       payload: { side, tablet, tabletOrientation },
@@ -1742,21 +1789,19 @@ export function editBorderOrientation({ _id, side, tablet }) {
 }
 
 export function editBorderWeavingCell({ _id, side, row, tablet }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: { type: 'editBorderWeavingCell', side, row, tablet },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit border weaving cell': error.reason }),
-          );
-        }
-      },
-    );
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: { type: 'editBorderWeavingCell', side, row, tablet },
+        },
+        'edit border weaving cell',
+      )
+    )
+      return;
     dispatch({
       type: UPDATE_BORDER_WEAVING_CELL,
       payload: { side, row, tablet },
@@ -1771,27 +1816,25 @@ export function editBorderWeavingCellTurns({
   tablet,
   numberOfTurns,
 }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editBorderWeavingCellTurns',
-          side,
-          row,
-          tablet,
-          numberOfTurns,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editBorderWeavingCellTurns',
+            side,
+            row,
+            tablet,
+            numberOfTurns,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit border weaving cell turns': error.reason }),
-          );
-        }
-      },
-    );
+        'edit border weaving cell turns',
+      )
+    )
+      return;
     dispatch({
       type: UPDATE_BORDER_WEAVING_CELL_TURNS,
       payload: { side, row, tablet, numberOfTurns },
@@ -1807,25 +1850,23 @@ export function editBorderIncludeInTwist({ _id, side, tablet }) {
         : getState().pattern.rightBorder;
     const tabletIncludeInTwist = !border.includeInTwist[tablet];
 
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'editBorderIncludeInTwist',
-          side,
-          tablet,
-          tabletIncludeInTwist,
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'editBorderIncludeInTwist',
+            side,
+            tablet,
+            tabletIncludeInTwist,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit border include in twist': error.reason }),
-          );
-        }
-      },
-    );
+        'edit border include in twist',
+      )
+    )
+      return;
     dispatch({
       type: UPDATE_BORDER_INCLUDE_IN_TWIST,
       payload: { side, tablet, tabletIncludeInTwist },
@@ -1860,7 +1901,7 @@ export function updateTabletGuides(data) {
 export function editTabletGuides({ canSave, combined, _id, tablet }) {
   return (dispatch, getState) => {
     const state = getState();
-    const tabletGuide = !state.pattern.tabletGuides[tablet];
+    const tabletGuide = !getShowGuideForTablet(state, tablet);
 
     // In combined mode, resolve whether this is a border or main tablet.
     // Border tablet guides are local-only (not persisted to DB).
@@ -1881,32 +1922,29 @@ export function editTabletGuides({ canSave, combined, _id, tablet }) {
     // Any user can set guides in the client
     // Only the pattern's owner can save guides to the pattern
     if (doSave) {
-      Meteor.call(
-        'pattern.edit',
-        {
-          _id,
-          data: {
-            type: 'tabletGuides',
-            tablet: serverTablet,
-            tabletGuide,
+      if (
+        !callPatternEdit(
+          dispatch,
+          getState,
+          {
+            _id,
+            data: {
+              type: 'tabletGuides',
+              tablet: serverTablet,
+              tabletGuide,
+            },
           },
-        },
-        (error) => {
-          if (error) {
-            return dispatch(
-              logErrors({
-                'edit tablet guides': error.reason,
-              }),
-            );
-          }
-        },
-      );
+          'edit tablet guides',
+        )
+      )
+        return;
     }
 
     dispatch(
       updateTabletGuides({
         tablet,
         tabletGuide,
+        localOnly: !doSave,
       }),
     );
   };
@@ -1926,22 +1964,22 @@ export function editOrientation({ _id, tablet }) {
 
     const tabletOrientation = currentOrientation === '\\' ? '/' : '\\';
 
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'orientation',
-          tablet,
-          tabletOrientation,
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'orientation',
+            tablet,
+            tabletOrientation,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'update orientation': error.reason }));
-        }
-      },
-    );
+        'update orientation',
+      )
+    )
+      return;
 
     dispatch(
       updateOrientation({
@@ -1961,23 +1999,32 @@ export function updatePaletteColor(data) {
 }
 
 export function editPaletteColor({ _id, colorHexValue, colorIndex }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'paletteColor',
-          colorHexValue,
-          colorIndex,
+  return (dispatch, getState) => {
+    if (!isValidHexColor(colorHexValue)) {
+      dispatch(
+        logErrors({
+          'edit palette color': 'Use a hex colour in #RGB or #RRGGBB format.',
+        }),
+      );
+      return;
+    }
+
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'paletteColor',
+            colorHexValue,
+            colorIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit palette color': error.reason }));
-        }
-      },
-    );
+        'edit palette color',
+      )
+    )
+      return;
 
     dispatch(
       updatePaletteColor({
@@ -1999,25 +2046,23 @@ export function updateReplaceColorInThreading({
 }
 
 export function replaceColorInThreading({ _id, fromColorIndex, toColorIndex }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'replaceColorInThreading',
-          fromColorIndex,
-          toColorIndex,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'replaceColorInThreading',
+            fromColorIndex,
+            toColorIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'replace color in threading': error.reason }),
-          );
-        }
-      },
-    );
+        'replace color in threading',
+      )
+    )
+      return;
 
     dispatch(updateReplaceColorInThreading({ fromColorIndex, toColorIndex }));
   };
@@ -2032,21 +2077,21 @@ export function updateHoleHandedness(data) {
 }
 
 export function editHoleHandedness({ _id }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'holeHandedness',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'holeHandedness',
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit hole handedness': error.reason }));
-        }
-      },
-    );
+        'edit hole handedness',
+      )
+    )
+      return;
 
     dispatch(updateHoleHandedness());
   };
@@ -2054,252 +2099,75 @@ export function editHoleHandedness({ _id }) {
 
 // Weft Color
 export function editWeftColor({ _id, colorIndex }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'weftColor',
-          colorIndex,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'weftColor',
+            colorIndex,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit weft colour': error.reason }));
-        }
-      },
-    );
+        'edit weft colour',
+      )
+    )
+      return;
   };
 }
 
 // Preview orientation
 export function editPreviewOrientation({ _id, orientation }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          type: 'previewOrientation',
-          orientation,
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            type: 'previewOrientation',
+            orientation,
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(
-            logErrors({ 'edit preview orientation': error.reason }),
-          );
-        }
-      },
-    );
+        'edit preview orientation',
+      )
+    )
+      return;
   };
 }
 
 // editable text fields like name, description
 export function editTextField({ _id, fieldName, fieldValue }) {
-  return (dispatch) => {
-    Meteor.call(
-      'pattern.edit',
-      {
-        _id,
-        data: {
-          fieldName,
-          fieldValue,
-          type: 'editTextField',
+  return (dispatch, getState) => {
+    if (
+      !callPatternEdit(
+        dispatch,
+        getState,
+        {
+          _id,
+          data: {
+            fieldName,
+            fieldValue,
+            type: 'editTextField',
+          },
         },
-      },
-      (error) => {
-        if (error) {
-          return dispatch(logErrors({ 'edit text field': error.reason }));
-        }
-      },
-    );
+        'edit text field',
+      )
+    )
+      return;
   };
 }
 
 // ///////////////////////////
 // filter pattern list on twist values
-export function setFilterIsTwistNeutral(isTwistNeutral) {
-  return {
-    type: SET_FILTER_IS_TWIST_NEUTRAL,
-    payload: isTwistNeutral,
-  };
-}
-
-export function updateFilterIsTwistNeutral(isTwistNeutral) {
-  return (dispatch) => {
-    dispatch(setFilterIsTwistNeutral(isTwistNeutral));
-  };
-}
-
-export function setFilterWillRepeat(willRepeat) {
-  return {
-    type: SET_FILTER_WILL_REPEAT,
-    payload: willRepeat,
-  };
-}
-
-export function updateFilterWillRepeat(willRepeat) {
-  return (dispatch) => {
-    dispatch(setFilterWillRepeat(willRepeat));
-  };
-}
-
-export function setFilterHasMissedHole(hasMissedHole) {
-  return {
-    type: SET_FILTER_HAS_MISSED_HOLE,
-    payload: hasMissedHole,
-  };
-}
-
-export function updateFilterHasMissedHole(hasMissedHole) {
-  return (dispatch) => {
-    dispatch(setFilterHasMissedHole(hasMissedHole));
-  };
-}
-
-export function setFilterHasIdlePicks(hasIdlePicks) {
-  return {
-    type: SET_FILTER_HAS_IDLE_PICKS,
-    payload: hasIdlePicks,
-  };
-}
-
-export function updateFilterHasIdlePicks(hasIdlePicks) {
-  return (dispatch) => {
-    dispatch(setFilterHasIdlePicks(hasIdlePicks));
-  };
-}
-
-export function setFilterHoles(holes) {
-  return {
-    type: SET_FILTER_HOLES,
-    payload: holes,
-  };
-}
-
-export function updateFilterHoles(holes) {
-  return (dispatch) => {
-    dispatch(setFilterHoles(holes));
-  };
-}
-
-export function setFilterPatternTypes(patternTypes) {
-  return {
-    type: SET_FILTER_PATTERN_TYPES,
-    payload: patternTypes,
-  };
-}
-
-export function updateFilterPatternTypes(patternTypes) {
-  return (dispatch) => {
-    dispatch(setFilterPatternTypes(patternTypes));
-  };
-}
-
-// ///////////////////////////
-// filter pattern list on number of tablets
-export function setFilterMaxTablets(maxTablets) {
-  return {
-    type: SET_FILTER_MAX_TABLETS,
-    payload: maxTablets,
-  };
-}
-
-export function setFilterMaxColors(maxColors) {
-  return {
-    type: SET_FILTER_MAX_COLORS,
-    payload: maxColors,
-  };
-}
-
-export function updateFilterMaxColors(maxColors) {
-  return (dispatch) => {
-    const value = maxColors === '' ? undefined : Number(maxColors);
-
-    if (
-      value !== undefined &&
-      (!Number.isInteger(value) ||
-        value < 0 ||
-        value > DEFAULT_PALETTE.length)
-    ) {
-      return;
-    }
-
-    dispatch(setFilterMaxColors(value));
-  };
-}
-
-export function updateFilterMaxTablets(maxTablets) {
-  return (dispatch, getState) => {
-    const value = parseFloat(maxTablets, 10);
-
-    if (
-      value < 1 ||
-      value > MAX_TABLETS ||
-      !Number.isInteger(value) ||
-      value <= getState().pattern.minTablets
-    ) {
-      return;
-    }
-
-    dispatch(setFilterMaxTablets(value));
-  };
-}
-
-export function setFilterMinColors(minColors) {
-  return {
-    type: SET_FILTER_MIN_COLORS,
-    payload: minColors,
-  };
-}
-
-export function updateFilterMinColors(minColors) {
-  return (dispatch) => {
-    const value = minColors === '' ? undefined : Number(minColors);
-
-    if (
-      value !== undefined &&
-      (!Number.isInteger(value) ||
-        value < 0 ||
-        value > DEFAULT_PALETTE.length)
-    ) {
-      return;
-    }
-
-    dispatch(setFilterMinColors(value));
-  };
-}
-
-export function setFilterMinTablets(minTablets) {
-  return {
-    type: SET_FILTER_MIN_TABLETS,
-    payload: minTablets,
-  };
-}
-
-export function updateFilterMinTablets(minTablets) {
-  return (dispatch, getState) => {
-    const value = parseFloat(minTablets, 10);
-
-    if (
-      value < 1 ||
-      value > MAX_TABLETS ||
-      !Number.isInteger(value) ||
-      value >= getState().pattern.maxTablets
-    ) {
-      return;
-    }
-
-    dispatch(setFilterMinTablets(value));
-  };
-}
-
 export function removePatternFilters() {
   return {
     type: REMOVE_PATTERN_FILTERS,
     payload: {
+      patternSearchTerm: '',
       filterHasIdlePicks: false,
       filterHasMissedHole: false,
       filterIsTwistNeutral: false,
@@ -2329,6 +2197,7 @@ export function setPatternFilters(filters) {
   return {
     type: SET_PATTERN_FILTERS,
     payload: {
+      patternSearchTerm: filters.searchTerm?.trim() || '',
       filterHasIdlePicks: filters.filterHasIdlePicks,
       filterHasMissedHole: filters.filterHasMissedHole,
       filterIsTwistNeutral: filters.isTwistNeutral,
@@ -2404,9 +2273,43 @@ function buildThreadingCellUpdate(tablet, holesToSet, colorIndex) {
 
 // ///////////////////////////
 // default state
+// Borders carry their own weaving rows, so they must follow row changes in the main pattern.
+function getBorderRowsUpdate(state, newNumberOfRows, changeRows) {
+  const update = {};
+
+  ['leftBorder', 'rightBorder'].forEach((borderKey) => {
+    const border = state[borderKey];
+
+    if (!border || !border.numberOfTablets) return;
+
+    const weavingInstructions = changeRows(border);
+    const weavingInstructionsByTablet = buildBorderWeavingInstructionsByTablet({
+      border: { ...border, weavingInstructions },
+      numberOfRows: newNumberOfRows,
+    });
+
+    update[borderKey] = updeep.constant({
+      ...border,
+      weavingInstructions,
+      weavingInstructionsByTablet,
+      picks: calculateAllPicks({
+        numberOfRows: newNumberOfRows,
+        numberOfTablets: border.numberOfTablets,
+        weavingInstructionsByTablet,
+      }),
+    });
+  });
+
+  return update;
+}
+
 const initialPatternState = {
+  blockedPatternEdits: [],
+  localTabletGuides: {},
+  dismissedPaletteRepairs: null,
   createdBy: '',
   error: null,
+  patternSearchTerm: '',
   filterIsTwistNeutral: false,
   filterHasIdlePicks: false,
   filterHasMissedHole: false,
@@ -2426,7 +2329,6 @@ const initialPatternState = {
   patternCountRequestId: 0,
   patternCountResultRequestId: undefined,
   patternCountQueryKey: undefined,
-  patternCountUserId: undefined,
   patternDataReady: false,
   patternDesign: undefined,
   picks: [],
@@ -2465,18 +2367,14 @@ export default function pattern(state = initialPatternState, action) {
       return updeep({ patternCountRequestId: action.payload }, state);
     }
 
-    case SET_PATTERN_COUNT_USERID: {
-      const { requestId, userId } = action.payload;
-      const userChanged = userId !== state.patternCountUserId;
-
-      return updeep(
-        {
-          patternCountRequestId: requestId,
-          patternCountUserId: userId,
-          ...(userChanged ? { patternCount: 0 } : {}),
-        },
-        state,
-      );
+    case SET_PATTERN_EDIT_BLOCKED: {
+      const { _id, blocked } = action.payload;
+      return {
+        ...state,
+        blockedPatternEdits: blocked
+          ? [...state.blockedPatternEdits, _id]
+          : state.blockedPatternEdits.filter((id) => id !== _id),
+      };
     }
 
     case SET_ISLOADING: {
@@ -2492,18 +2390,34 @@ export default function pattern(state = initialPatternState, action) {
     }
 
     case CLEAR_PATTERN_DATA: {
-      return updeep({ patternDataReady: false, paletteRepairs: [] }, state);
+      return updeep(
+        {
+          patternDataReady: false,
+          paletteRepairs: [],
+          dismissedPaletteRepairs: null,
+          localTabletGuides: updeep.constant({}),
+        },
+        state,
+      );
     }
 
     case CLEAR_PALETTE_REPAIR_REPORT: {
-      return updeep({ paletteRepairs: [] }, state);
+      return updeep(
+        {
+          dismissedPaletteRepairs: JSON.stringify(state.paletteRepairs),
+          paletteRepairs: [],
+        },
+        state,
+      );
     }
 
     case SET_PATTERN_DATA: {
       const {
+        patternId,
         createdBy,
         holes,
         includeInTwist,
+        layoutRevision,
         numberOfRows,
         numberOfTablets,
         orientations,
@@ -2518,15 +2432,30 @@ export default function pattern(state = initialPatternState, action) {
         rightBorder,
       } = action.payload;
 
+      const samePattern =
+        state.patternDataReady && state.loadedPatternId === patternId;
+      const sameLayout = samePattern && state.layoutRevision === layoutRevision;
+      const sameDismissedRepairs =
+        samePattern &&
+        state.dismissedPaletteRepairs === JSON.stringify(paletteRepairs);
+
       const update = {
+        loadedPatternId: patternId,
         createdBy,
         holes,
         includeInTwist,
+        layoutRevision,
         numberOfRows,
         numberOfTablets,
         orientations,
         palette,
-        paletteRepairs,
+        paletteRepairs: sameDismissedRepairs ? [] : paletteRepairs,
+        dismissedPaletteRepairs: sameDismissedRepairs
+          ? state.dismissedPaletteRepairs
+          : null,
+        localTabletGuides: updeep.constant(
+          sameLayout ? state.localTabletGuides : {},
+        ),
         patternDataReady: true,
         patternType,
         picks,
@@ -2823,13 +2752,20 @@ export default function pattern(state = initialPatternState, action) {
     }
 
     case UPDATE_TABLET_GUIDES: {
-      const { tablet, tabletGuide } = action.payload;
+      const { tablet, tabletGuide, localOnly } = action.payload;
+      if (localOnly) {
+        return updeep({ localTabletGuides: { [tablet]: tabletGuide } }, state);
+      }
 
-      const update = {
-        tabletGuides: { [tablet]: tabletGuide },
-      };
-
-      return updeep(update, state);
+      const localTabletGuides = { ...state.localTabletGuides };
+      delete localTabletGuides[tablet];
+      return updeep(
+        {
+          tabletGuides: { [tablet]: tabletGuide },
+          localTabletGuides: updeep.constant(localTabletGuides),
+        },
+        state,
+      );
     }
 
     case UPDATE_ORIENTATION: {
@@ -3093,6 +3029,13 @@ export default function pattern(state = initialPatternState, action) {
           break;
       }
 
+      Object.assign(
+        update,
+        getBorderRowsUpdate(state, newNumberOfRows, (border) =>
+          insertBorderRows(border, insertNRows, insertRowsAt),
+        ),
+      );
+
       return updeep(update, state);
     }
 
@@ -3276,6 +3219,13 @@ export default function pattern(state = initialPatternState, action) {
 
       update.weavingInstructionsByTablet = newWeavingInstructionsByTablet;
       update.picks = newPicks;
+
+      Object.assign(
+        update,
+        getBorderRowsUpdate(state, newNumberOfRows, (border) =>
+          removeBorderRows(border, removeNRows, removeRowsAt),
+        ),
+      );
 
       return updeep(update, state);
     }
@@ -4111,66 +4061,12 @@ export default function pattern(state = initialPatternState, action) {
       );
     }
 
-    case SET_FILTER_IS_TWIST_NEUTRAL: {
-      return updeep({ filterIsTwistNeutral: action.payload }, state);
-    }
-
     case SET_PATTERN_FILTERS: {
       return updeep(action.payload, state);
     }
 
-    case SET_FILTER_HAS_IDLE_PICKS: {
-      return updeep({ filterHasIdlePicks: action.payload }, state);
-    }
-
-    case SET_FILTER_HAS_MISSED_HOLE: {
-      return updeep({ filterHasMissedHole: action.payload }, state);
-    }
-
-    case SET_FILTER_HOLES: {
-      return updeep({ filterHoles: action.payload }, state);
-    }
-
-    case SET_FILTER_PATTERN_TYPES: {
-      return updeep({ filterPatternTypes: action.payload }, state);
-    }
-
-    case SET_FILTER_MAX_COLORS: {
-      return updeep({ filterMaxColors: action.payload }, state);
-    }
-
-    case SET_FILTER_MIN_COLORS: {
-      return updeep({ filterMinColors: action.payload }, state);
-    }
-
-    case SET_FILTER_MAX_TABLETS: {
-      return updeep({ filterMaxTablets: action.payload }, state);
-    }
-
-    case SET_FILTER_MIN_TABLETS: {
-      return updeep({ filterMinTablets: action.payload }, state);
-    }
-
-    case SET_FILTER_WILL_REPEAT: {
-      return updeep({ filterWillRepeat: action.payload }, state);
-    }
-
     case REMOVE_PATTERN_FILTERS: {
-      return updeep(
-        {
-          filterHasIdlePicks: action.payload.filterHasIdlePicks,
-          filterHasMissedHole: action.payload.filterHasMissedHole,
-          filterIsTwistNeutral: action.payload.filterIsTwistNeutral,
-          filterHoles: action.payload.filterHoles,
-          filterMaxColors: action.payload.maxColors,
-          filterMaxTablets: action.payload.maxTablets,
-          filterMinColors: action.payload.minColors,
-          filterMinTablets: action.payload.minTablets,
-          filterPatternTypes: action.payload.filterPatternTypes,
-          filterWillRepeat: action.payload.filterWillRepeat,
-        },
-        state,
-      );
+      return updeep(action.payload, state);
     }
 
     case REPLACE_COLOR_IN_THREADING: {

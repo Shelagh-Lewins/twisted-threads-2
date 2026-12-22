@@ -35,6 +35,11 @@ export default function PreviewSVG({
     return;
   }
 
+  // picks can briefly have fewer rows than the pattern while an edit is applied
+  if (!picksForTablet[rowIndex]) {
+    return null;
+  }
+
   const { direction, numberOfTurns, totalTurns } = picksForTablet[rowIndex];
 
   const netTurns = modulus(totalTurns, holes);
@@ -94,7 +99,7 @@ export default function PreviewSVG({
     }
   }
 
-  const { holeToShow, threadAngle, threadColor } = getThread({
+  const thread = getThread({
     direction,
     emptyHoleColor,
     holes,
@@ -104,6 +109,10 @@ export default function PreviewSVG({
     showBackOfBand,
     threadingForTablet,
   });
+  if (!thread) {
+    return null;
+  }
+  const { holeToShow, threadAngle, threadColor } = thread;
 
   let svg;
 
@@ -140,6 +149,7 @@ export default function PreviewSVG({
   } else if (numberOfTurns === 2) {
     const prevThreadColor1 = getPrevColor({
       direction,
+      emptyHoleColor,
       holes,
       holeToShow,
       offset: 1,
@@ -181,6 +191,7 @@ export default function PreviewSVG({
   } else if (numberOfTurns === 3) {
     const prevThreadColor1 = getPrevColor({
       direction,
+      emptyHoleColor,
       holes,
       holeToShow,
       offset: 1,
@@ -190,6 +201,7 @@ export default function PreviewSVG({
     });
     const prevThreadColor2 = getPrevColor({
       direction,
+      emptyHoleColor,
       holes,
       holeToShow,
       offset: 2,

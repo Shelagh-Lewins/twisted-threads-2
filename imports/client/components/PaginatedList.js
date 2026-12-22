@@ -10,47 +10,37 @@ import { ALLOWED_ITEMS_PER_PAGE } from '../../modules/parameters';
 import './PaginatedList.scss';
 
 class PaginatedList extends PureComponent {
-	constructor(props) {
-		super(props);
-
-		const { itemsPerPage } = props;
-
-		this.state = {
-			itemsPerPage,
-		};
-
-		// bind onClick functions to provide context
-		const functionsToBind = [
-			'handlePageClick',
-		];
-
-		functionsToBind.forEach((functionName) => {
-			this[functionName] = this[functionName].bind(this);
-		});
+	componentDidMount() {
+		this.correctPage();
 	}
 
 	componentDidUpdate() {
+		this.correctPage();
+	}
+
+	correctPage() {
 		const {
 			currentPageNumber,
 			dispatch,
 			history,
+			invalidPage,
 			itemCountReady = true,
 			itemCount,
 			itemsPerPage,
 		} = this.props;
-		if (!itemCountReady) {
+		if (invalidPage) {
+			dispatch(changePage(0, history, { replace: true }));
+			return;
+		}
+		if (!itemCountReady || !Number.isFinite(currentPageNumber)) {
 			return;
 		}
 
-		const lastPage = Math.ceil(itemCount / itemsPerPage);
+		const lastPage = Math.max(1, Math.ceil(itemCount / itemsPerPage));
+		const validPage = Math.max(1, Math.min(currentPageNumber, lastPage));
 
-		// make sure the user is on a valid page
-		if (itemCount === 0 && currentPageNumber > 1) {
-			dispatch(changePage(0, history));
-		} else if (currentPageNumber === 0) {
-			dispatch(changePage(0, history));
-		} else if (itemCount > 0 && (currentPageNumber > (lastPage))) {
-			dispatch(changePage(lastPage - 1, history));
+		if (validPage !== currentPageNumber) {
+			dispatch(changePage(validPage - 1, history, { replace: true }));
 		}
 	}
 
@@ -58,12 +48,7 @@ class PaginatedList extends PureComponent {
 		const { dispatch } = this.props;
 
 		dispatch(setItemsPerPage(parseInt(event.target.value, 10)));
-
-		this.setState({
-			'itemsPerPage': event.target.value,
-		});
-
-	}
+	};
 
 	handlePageClick = (data) => {
 		const {
@@ -80,10 +65,10 @@ class PaginatedList extends PureComponent {
 			currentPageNumber,
 			itemCountReady = true,
 			itemCount,
+			itemsPerPage,
 			resultCountLabel,
 			useForcePage,
 		} = this.props;
-		const { itemsPerPage } = this.state;
 
 		const itemsPerPageSelect = (
 			<div className="select-items-per-page">
@@ -91,7 +76,7 @@ class PaginatedList extends PureComponent {
 				<select
 					className="form-control"
 					onChange={this.handleChangeItemPerPage}
-					defaultValue={itemsPerPage}
+					value={itemsPerPage}
 				>
 					{ALLOWED_ITEMS_PER_PAGE.map((value) => (
 						<option
@@ -106,16 +91,15 @@ class PaginatedList extends PureComponent {
 			</div>
 		);
 
-		const initialPage = currentPageNumber - 1;
+		const pageCount = Math.ceil(itemCount / itemsPerPage);
+		const initialPage = Math.max(0, Math.min(currentPageNumber - 1, pageCount - 1));
 
-		// unlike pattern pages, User page does not refresh on pagination
-		// so we must force both pagination instances to show the correct page number
 		const pagination = itemCountReady && itemCount > itemsPerPage ? (
 			<Pagination
 				forcePage={useForcePage ? initialPage : undefined}
 				handlePageClick={this.handlePageClick}
 				initialPage={initialPage}
-				pageCount={Math.ceil(itemCount / itemsPerPage)}
+				pageCount={pageCount}
 			/>
 		) : '';
 
@@ -147,6 +131,7 @@ PaginatedList.propTypes = {
 	'dispatch': PropTypes.func.isRequired,
 	'history': PropTypes.objectOf(PropTypes.any).isRequired,
 	'itemCount': PropTypes.number.isRequired,
+	'invalidPage': PropTypes.bool,
 	'itemCountReady': PropTypes.bool,
 	'itemsPerPage': PropTypes.number.isRequired,
 	'resultCountLabel': PropTypes.string,

@@ -32,10 +32,21 @@ import {
   MAX_TABLETS,
 } from '../../imports/modules/parameters';
 
+import {
+  changesPatternLayout,
+  getPatternLayoutRevision,
+  usesPatternLayout,
+} from '../../imports/modules/patternLayout';
+import {
+  insertBorderRows,
+  removeBorderRows,
+} from '../../imports/modules/borderRows';
 import getColorsForRolesByTablet from '../../imports/modules/getColorsForRolesByTablet';
 import getDoubleFacedOrientation from '../../imports/modules/getDoubleFacedOrientation';
 
-const tinycolor = require('tinycolor2');
+import { getChartToggleValues } from '../../imports/modules/patternChartToggle';
+
+const { isValidHexColor } = require('../../imports/modules/threadColorCounts');
 
 // the switch block in editPattern would be very messy otherwise
 /* eslint-disable no-case-declarations */
@@ -91,12 +102,32 @@ const MAX_PATTERN_EDIT_ATTEMPTS = 3;
 Meteor.methods({
   // /////////////////////
   // multi-purpose edit pattern method to avoid having to repeat the same permissions checks
-  'pattern.edit': async function ({ _id, data }) {
+  'pattern.edit': async function ({
+    _id,
+    data,
+    layoutRevision,
+    expectedChartValues,
+  }) {
     check(_id, nonEmptyStringCheck);
     check(data, Match.ObjectIncluding({ type: String }));
+    check(layoutRevision, Match.Maybe(positiveIntegerCheck));
+    check(expectedChartValues, Match.Maybe([Match.Maybe(String)]));
     // type specifies the update operation
     // e.g. orientation, weftColor
     const { type } = data;
+    const positional = usesPatternLayout(type);
+    const changesLayout = changesPatternLayout(type);
+    const layoutConflict = () =>
+      new Meteor.Error(
+        'pattern-edit-conflict',
+        'The chart layout changed. Review the updated chart and try again.',
+      );
+
+    const chartConflict = () =>
+      new Meteor.Error(
+        'pattern-edit-conflict',
+        'The chart values changed. Review the updated chart and try again.',
+      );
 
     if (!Meteor.userId()) {
       throw new Meteor.Error(
@@ -105,6 +136,7 @@ Meteor.methods({
       );
     }
 
+    let firstPattern;
     for (let attempt = 0; attempt < MAX_PATTERN_EDIT_ATTEMPTS; attempt += 1) {
       const pattern = await Patterns.findOneAsync({ _id });
 
@@ -121,6 +153,33 @@ Meteor.methods({
           'Unable to edit pattern because pattern was not created by the current logged in user',
         );
       }
+
+      if (
+        positional &&
+        (layoutRevision ?? 0) !== getPatternLayoutRevision(pattern)
+      ) {
+        throw layoutConflict();
+      }
+
+      if (
+        firstPattern &&
+        type !== 'paletteColor' &&
+        type !== 'replaceColorInThreading' &&
+        (['patternType', 'numberOfRows', 'numberOfTablets'].some(
+          (field) => firstPattern[field] !== pattern[field],
+        ) ||
+          ['leftBorder', 'rightBorder'].some(
+            (side) =>
+              firstPattern[side]?.numberOfTablets !==
+              pattern[side]?.numberOfTablets,
+          ))
+      ) {
+        throw new Meteor.Error(
+          'pattern-edit-conflict',
+          'Unable to save the edit because the chart dimensions changed. Reload the pattern and try again.',
+        );
+      }
+      firstPattern ??= pattern;
 
       const performEdit = async () => {
         // same for any pattern type
@@ -167,17 +226,60 @@ Meteor.methods({
         let toColorIndex;
 
         const update = {}; // builds the Mongo update
+        const editSelector = positional
+          ? {
+              _id,
+              layoutRevision: pattern.layoutRevision ?? { $exists: false },
+            }
+          : { _id };
+        const checkToggleValues = () => {
+          const currentValues = getChartToggleValues(pattern, data);
+          if (
+            !expectedChartValues ||
+            expectedChartValues.length !== currentValues.length ||
+            currentValues.some(
+              (value, index) =>
+                (expectedChartValues[index] ?? null) !== (value ?? null),
+            )
+          ) {
+            throw chartConflict();
+          }
+        };
+
+        const updateCurrentPattern = async (modifier, expectedFields) => {
+          const selector = { ...editSelector, ...expectedFields };
+          const result = await Patterns.updateAsync(selector, modifier);
+          if (result === 0 && expectedFields) throw chartConflict();
+          if (
+            positional &&
+            result === 0 &&
+            !(await Patterns.findOneAsync(selector))
+          ) {
+            throw layoutConflict();
+          }
+          return result;
+        };
         const updatePatternAndDerivedFields = (
           modifier,
           nextPattern,
           options,
+          snapshotFields,
         ) =>
           updatePatternWithDerivedFields({
             _id,
             currentPattern: pattern,
             nextPattern,
-            modifier,
+            modifier: changesLayout
+              ? { ...modifier, $inc: { ...modifier.$inc, layoutRevision: 1 } }
+              : modifier,
             options,
+            snapshotFields: [
+              'layoutRevision',
+              'numberOfRows',
+              'numberOfTablets',
+              'patternType',
+              ...(snapshotFields || []),
+            ],
           });
 
         switch (type) {
@@ -194,7 +296,7 @@ Meteor.methods({
             }
 
             // update the pattern
-            await Patterns.updateAsync({ _id }, { $set: { isPublic } });
+            await updateCurrentPattern({ $set: { isPublic } });
 
             // find all sets that contain this pattern
             const sets = await Sets.find({
@@ -219,7 +321,7 @@ Meteor.methods({
             check(isTwistNeutral, Boolean);
 
             // update the pattern
-            await Patterns.updateAsync({ _id }, { $set: { isTwistNeutral } });
+            await updateCurrentPattern({ $set: { isTwistNeutral } });
 
             return;
 
@@ -228,7 +330,7 @@ Meteor.methods({
             check(willRepeat, Boolean);
 
             // update the pattern
-            await Patterns.updateAsync({ _id }, { $set: { willRepeat } });
+            await updateCurrentPattern({ $set: { willRepeat } });
 
             return;
 
@@ -237,20 +339,33 @@ Meteor.methods({
             check(row, Match.Integer);
             check(tablet, validTabletsCheck);
 
+            if (row < 0 || row >= numberOfRows || tablet >= numberOfTablets) {
+              throw new Meteor.Error(
+                'edit-weaving-cell-invalid-position',
+                'The weaving cell is outside the chart',
+              );
+            }
+
             switch (patternType) {
               case 'individual':
+                checkToggleValues();
                 const newWeavingInstructions = toggleWeavingDirectionFromRow(
                   patternDesign.weavingInstructions,
                   row,
                   tablet,
                 );
 
-                return Patterns.updateAsync(
-                  { _id },
+                return updatePatternAndDerivedFields(
                   {
                     $set: {
                       'patternDesign.weavingInstructions':
                         newWeavingInstructions,
+                    },
+                  },
+                  {
+                    patternDesign: {
+                      ...patternDesign,
+                      weavingInstructions: newWeavingInstructions,
                     },
                   },
                 );
@@ -267,6 +382,13 @@ Meteor.methods({
             check(row, Match.Integer);
             check(tablet, validTabletsCheck);
             check(numberOfTurns, Match.Integer);
+
+            if (row < 0 || row >= numberOfRows || tablet >= numberOfTablets) {
+              throw new Meteor.Error(
+                'edit-weaving-cell-invalid-position',
+                'The weaving cell is outside the chart',
+              );
+            }
 
             switch (patternType) {
               case 'individual':
@@ -291,20 +413,24 @@ Meteor.methods({
             ({ row } = data);
             check(row, Match.Integer);
 
+            if (row < 0 || row >= numberOfRows) {
+              throw new Meteor.Error(
+                'edit-weaving-cell-invalid-position',
+                'The weaving cell is outside the chart',
+              );
+            }
+
             switch (patternType) {
               case 'allTogether':
                 const { weavingInstructions } = patternDesign;
                 const newDirection =
                   weavingInstructions[row] === 'F' ? 'B' : 'F';
 
-                return Patterns.updateAsync(
-                  { _id },
-                  {
-                    $set: {
-                      [`patternDesign.weavingInstructions.${row}`]:
-                        newDirection,
-                    },
-                  },
+                checkToggleValues();
+                const field = `patternDesign.weavingInstructions.${row}`;
+                return updateCurrentPattern(
+                  { $set: { [field]: newDirection } },
+                  { [field]: weavingInstructions[row] },
                 );
 
               default:
@@ -323,7 +449,11 @@ Meteor.methods({
               case 'doubleFaced':
                 const chartToEdit = patternDesign.doubleFacedPatternChart;
                 const chartLength = chartToEdit.length;
-                if (rowIndex > chartLength - 1) {
+                if (
+                  rowIndex < 0 ||
+                  rowIndex >= chartLength ||
+                  tabletIndex >= numberOfTablets
+                ) {
                   throw new Meteor.Error(
                     'edit-double-faced-pattern-chart-invalid-rowIndex',
                     `Unable to edit double faced pattern chart because the rowIndex was greater than the number of chart rows`,
@@ -333,14 +463,11 @@ Meteor.methods({
                 const currentValue = chartToEdit[rowIndex][tabletIndex];
                 const newValue = currentValue === '.' ? 'X' : '.';
 
-                return Patterns.updateAsync(
-                  { _id },
-                  {
-                    $set: {
-                      [`patternDesign.doubleFacedPatternChart.${rowIndex}.${tabletIndex}`]:
-                        newValue,
-                    },
-                  },
+                checkToggleValues();
+                const field = `patternDesign.doubleFacedPatternChart.${rowIndex}.${tabletIndex}`;
+                return updateCurrentPattern(
+                  { $set: { [field]: newValue } },
+                  { [field]: currentValue },
                 );
 
               default:
@@ -360,7 +487,11 @@ Meteor.methods({
               case 'brokenTwill':
                 const chartToEdit = patternDesign[twillChart];
                 const chartLength = chartToEdit.length;
-                if (rowIndex > chartLength - 1) {
+                if (
+                  rowIndex < 0 ||
+                  rowIndex >= chartLength ||
+                  tabletIndex >= numberOfTablets
+                ) {
                   throw new Meteor.Error(
                     'edit-twill-pattern-chart-invalid-rowIndex',
                     `Unable to edit twill pattern chart because the rowIndex was greater than the number of chart rows`,
@@ -377,14 +508,11 @@ Meteor.methods({
                 const currentValue = chartToEdit[rowIndex][tabletIndex];
                 const newValue = currentValue === '.' ? 'X' : '.';
 
-                return Patterns.updateAsync(
-                  { _id },
-                  {
-                    $set: {
-                      [`patternDesign.${twillChart}.${rowIndex}.${tabletIndex}`]:
-                        newValue,
-                    },
-                  },
+                checkToggleValues();
+                const field = `patternDesign.${twillChart}.${rowIndex}.${tabletIndex}`;
+                return updateCurrentPattern(
+                  { $set: { [field]: newValue } },
+                  { [field]: currentValue },
                 );
 
               default:
@@ -414,12 +542,9 @@ Meteor.methods({
                   );
                 }
 
-                return Patterns.updateAsync(
-                  { _id },
-                  {
-                    $set: { 'patternDesign.weavingStartRow': weavingStartRow },
-                  },
-                );
+                return updateCurrentPattern({
+                  $set: { 'patternDesign.weavingStartRow': weavingStartRow },
+                });
 
               default:
                 throw new Meteor.Error(
@@ -437,17 +562,14 @@ Meteor.methods({
 
             switch (patternType) {
               case 'freehand':
-                return Patterns.updateAsync(
-                  { _id },
-                  {
-                    $set: {
-                      [`patternDesign.freehandChart.${row}.${tablet}.threadColor`]:
-                        threadColor,
-                      [`patternDesign.freehandChart.${row}.${tablet}.threadShape`]:
-                        threadShape,
-                    },
+                return updateCurrentPattern({
+                  $set: {
+                    [`patternDesign.freehandChart.${row}.${tablet}.threadColor`]:
+                      threadColor,
+                    [`patternDesign.freehandChart.${row}.${tablet}.threadShape`]:
+                      threadShape,
                   },
-                );
+                });
 
               default:
                 throw new Meteor.Error(
@@ -461,20 +583,24 @@ Meteor.methods({
             check(row, Match.Integer);
             check(tablet, validTabletsCheck);
 
+            if (row < 0 || row >= numberOfRows || tablet >= numberOfTablets) {
+              throw new Meteor.Error(
+                'edit-weaving-cell-invalid-position',
+                'The weaving cell is outside the chart',
+              );
+            }
+
             switch (patternType) {
               case 'freehand':
                 // toggle cell direction
                 const cell = patternDesign.freehandChart[row][tablet];
                 const direction = cell.direction === 'F' ? 'B' : 'F';
 
-                return Patterns.updateAsync(
-                  { _id },
-                  {
-                    $set: {
-                      [`patternDesign.freehandChart.${row}.${tablet}.direction`]:
-                        direction,
-                    },
-                  },
+                checkToggleValues();
+                const field = `patternDesign.freehandChart.${row}.${tablet}.direction`;
+                return updateCurrentPattern(
+                  { $set: { [field]: direction } },
+                  { [field]: cell.direction },
                 );
 
               default:
@@ -496,7 +622,11 @@ Meteor.methods({
               );
             }
 
-            if (insertRowsAt < 0 || insertRowsAt > numberOfRows) {
+            if (
+              insertNRows < 1 ||
+              insertRowsAt < 0 ||
+              insertRowsAt > numberOfRows
+            ) {
               throw new Meteor.Error(
                 'add-rows-invalid position',
                 'Unable to add rows because the position is invalid',
@@ -656,32 +786,22 @@ Meteor.methods({
             for (const borderKey of ['leftBorder', 'rightBorder']) {
               const border = pattern[borderKey];
               if (border && border.numberOfTablets > 0) {
-                const newBorderRows = [];
-                for (let i = 0; i < insertNRows; i += 1) {
-                  const newBorderRow = [];
-                  for (let k = 0; k < border.numberOfTablets; k += 1) {
-                    newBorderRow.push({
-                      direction: DEFAULT_DIRECTION,
-                      numberOfTurns: DEFAULT_NUMBER_OF_TURNS,
-                    });
-                  }
-                  newBorderRows.push(newBorderRow);
-                }
-                if (!update.$push) update.$push = {};
-                update.$push[`${borderKey}.weavingInstructions`] = {
-                  $each: newBorderRows,
-                  $position: insertRowsAt,
-                };
+                if (!update.$set) update.$set = {};
+                update.$set[`${borderKey}.weavingInstructions`] =
+                  insertBorderRows(border, insertNRows, insertRowsAt);
               }
             }
 
-            return Patterns.updateAsync({ _id }, update);
+            return updatePatternAndDerivedFields(update, {});
 
           case 'removeWeavingRows': {
             ({ removeNRows, removeRowsAt } = data);
-            check(_id, nonEmptyStringCheck);
-            check(removeNRows, Match.Maybe(Match.Integer));
-            check(removeRowsAt, Match.Maybe(Match.Integer));
+            check(removeNRows, Match.Integer);
+            check(removeRowsAt, Match.Integer);
+            const startRow =
+              patternType === 'allTogether'
+                ? removeRowsAt - removeNRows + 1
+                : removeRowsAt;
 
             if (pattern.numberOfRows <= removeNRows) {
               throw new Meteor.Error(
@@ -690,7 +810,11 @@ Meteor.methods({
               );
             }
 
-            if (pattern.numberOfRows < removeRowsAt) {
+            if (
+              removeNRows < 1 ||
+              startRow < 0 ||
+              startRow + removeNRows > numberOfRows
+            ) {
               throw new Meteor.Error(
                 'remove-rows-invalid-row',
                 'Unable to remove row because the row does not exist',
@@ -712,10 +836,9 @@ Meteor.methods({
                 break;
 
               case 'allTogether': {
-                const start = removeRowsAt - removeNRows + 1;
                 nextPatternDesign.weavingInstructions = removePatternArrayRows(
                   patternDesign.weavingInstructions,
-                  start,
+                  startRow,
                   removeNRows,
                 );
                 break;
@@ -826,10 +949,10 @@ Meteor.methods({
             for (const borderKey of ['leftBorder', 'rightBorder']) {
               const border = pattern[borderKey];
               if (border && border.numberOfTablets > 0) {
-                const weavingInstructions = removePatternArrayRows(
-                  border.weavingInstructions,
-                  removeRowsAt,
+                const weavingInstructions = removeBorderRows(
+                  border,
                   removeNRows,
+                  startRow,
                 );
                 setFields[`${borderKey}.weavingInstructions`] =
                   weavingInstructions;
@@ -853,6 +976,16 @@ Meteor.methods({
             check(holesToSet, [positiveIntegerCheck]);
             check(tablet, validTabletsCheck);
             check(colorIndex, validPaletteIndexCheck);
+
+            if (
+              tablet >= numberOfTablets ||
+              holesToSet.some((hole) => hole >= holes)
+            ) {
+              throw new Meteor.Error(
+                'edit-threading-cell-invalid-position',
+                'The threading cell is outside the chart',
+              );
+            }
 
             const setFields = {};
             holesToSet.forEach((holeIndex) => {
@@ -909,7 +1042,11 @@ Meteor.methods({
               );
             }
 
-            if (insertTabletsAt < 0 || insertTabletsAt > numberOfTablets) {
+            if (
+              insertNTablets < 1 ||
+              insertTabletsAt < 0 ||
+              insertTabletsAt > numberOfTablets
+            ) {
               throw new Meteor.Error(
                 'add-tablets-invalid position',
                 'Unable to add tablets because the position is invalid',
@@ -1129,8 +1266,10 @@ Meteor.methods({
               case 'freehand':
                 // new cells to be added to each chart row
                 const newFreehandChartCells = [];
-                const newChartCell = DEFAULT_FREEHAND_CELL;
-                newChartCell.threadColor = colorIndex;
+                const newChartCell = {
+                  ...DEFAULT_FREEHAND_CELL,
+                  threadColor: colorIndex,
+                };
                 if (colorIndex === -1) {
                   newChartCell.threadShape = 'forwardEmpty';
                 }
@@ -1172,6 +1311,13 @@ Meteor.methods({
             ({ tablet } = data);
             check(tablet, validTabletsCheck);
 
+            if (tablet >= numberOfTablets) {
+              throw new Meteor.Error(
+                'remove-tablet-invalid-tablet',
+                'Unable to remove a tablet outside the chart',
+              );
+            }
+
             if (numberOfTablets === 1) {
               throw new Meteor.Error(
                 'edit-pattern-remove-tablet-last-tablet',
@@ -1193,7 +1339,7 @@ Meteor.methods({
               orientations: nextOrientations,
             };
 
-            if (patternType !== 'freehand') {
+            if (pattern.includeInTwist) {
               const includeInTwist = [...pattern.includeInTwist];
               includeInTwist.splice(tablet, 1);
               setFields.includeInTwist = includeInTwist;
@@ -1313,6 +1459,7 @@ Meteor.methods({
               { $set: setFields },
               nextPattern,
               { bypassCollection2: true },
+              ['orientations', 'includeInTwist', 'tabletGuides'],
             );
           }
           // schema rejects the operation. This may be a bug in Simple Schema; I have logged in issue
@@ -1333,6 +1480,7 @@ Meteor.methods({
             }
 
             try {
+              check(colorIndex, positiveIntegerCheck);
               check(colorIndex, validPaletteIndexCheck);
             } catch (err) {
               throw new Meteor.Error(
@@ -1341,10 +1489,10 @@ Meteor.methods({
               );
             }
 
-            if (!tinycolor(colorHexValue).isValid()) {
+            if (!isValidHexColor(colorHexValue)) {
               throw new Meteor.Error(
                 'edit-pattern-palette-color-invalid',
-                'Unable to edit pattern because the new palette color is not a valid color',
+                'Use a hex colour in #RGB or #RRGGBB format.',
               );
             }
             // update the value in the nested arrays
@@ -1368,10 +1516,9 @@ Meteor.methods({
               pattern.patternDesign.holeHandedness === 'anticlockwise'
                 ? 'clockwise'
                 : 'anticlockwise';
-            return Patterns.updateAsync(
-              { _id },
-              { $set: { 'patternDesign.holeHandedness': newHandedness } },
-            );
+            return updateCurrentPattern({
+              $set: { 'patternDesign.holeHandedness': newHandedness },
+            });
 
           case 'weftColor':
             ({ colorIndex } = data);
@@ -1385,10 +1532,7 @@ Meteor.methods({
               );
             }
 
-            return Patterns.updateAsync(
-              { _id },
-              { $set: { weftColor: colorIndex } },
-            );
+            return updateCurrentPattern({ $set: { weftColor: colorIndex } });
 
           case 'includeInTwist':
             ({ tablet, tabletIncludeInTwist } = data);
@@ -1403,10 +1547,9 @@ Meteor.methods({
             }
 
             // update the value in the nested arrays
-            return Patterns.updateAsync(
-              { _id },
-              { $set: { [`includeInTwist.${tablet}`]: tabletIncludeInTwist } },
-            );
+            return updateCurrentPattern({
+              $set: { [`includeInTwist.${tablet}`]: tabletIncludeInTwist },
+            });
 
           case 'tabletGuides':
             ({ tablet, tabletGuide } = data);
@@ -1420,20 +1563,22 @@ Meteor.methods({
             }
 
             if (!tabletGuides) {
-              const defaultTabletGuides = new Array(numberOfTablets);
-              defaultTabletGuides.fill(false);
+              // Create the array and apply the toggle in one write so concurrent
+              // first toggles cannot overwrite each other.
+              const newTabletGuides = new Array(numberOfTablets).fill(false);
+              newTabletGuides[tablet] = tabletGuide;
 
-              await Patterns.updateAsync(
-                { _id },
-                { $set: { tabletGuides: defaultTabletGuides } },
+              const created = await Patterns.updateAsync(
+                { ...editSelector, tabletGuides: null },
+                { $set: { tabletGuides: newTabletGuides } },
               );
+              if (created > 0) return created;
             }
 
             // update the value in the nested arrays
-            return Patterns.updateAsync(
-              { _id },
-              { $set: { [`tabletGuides.${tablet}`]: tabletGuide } },
-            );
+            return updateCurrentPattern({
+              $set: { [`tabletGuides.${tablet}`]: tabletGuide },
+            });
 
           case 'orientation':
             ({ tablet, tabletOrientation } = data);
@@ -1461,10 +1606,9 @@ Meteor.methods({
             }
 
             // update the value in the nested arrays
-            return Patterns.updateAsync(
-              { _id },
-              { $set: { [`orientations.${tablet}`]: tabletOrientation } },
-            );
+            return updateCurrentPattern({
+              $set: { [`orientations.${tablet}`]: tabletOrientation },
+            });
 
           case 'previewOrientation':
             ({ orientation } = data);
@@ -1481,10 +1625,9 @@ Meteor.methods({
               );
             }
 
-            return Patterns.updateAsync(
-              { _id },
-              { $set: { previewOrientation: orientation } },
-            );
+            return updateCurrentPattern({
+              $set: { previewOrientation: orientation },
+            });
 
           case 'editTextField':
             ({ fieldName, fieldValue } = data);
@@ -1509,7 +1652,7 @@ Meteor.methods({
               update.nameSort = fieldValue.toLowerCase();
             }
 
-            return Patterns.updateAsync({ _id }, { $set: update });
+            return updateCurrentPattern({ $set: update });
 
           // /////////////////////
           // Border tablet operations (doubleFaced and brokenTwill patterns only)
@@ -1545,6 +1688,7 @@ Meteor.methods({
             const existingBorderTablets =
               pattern[borderKey]?.numberOfTablets ?? 0;
             if (
+              insertNTablets < 1 ||
               insertTabletsAt < 0 ||
               insertTabletsAt > existingBorderTablets
             ) {
@@ -1673,6 +1817,12 @@ Meteor.methods({
               );
             }
 
+            if (tablet >= existingBorder.numberOfTablets) {
+              throw new Meteor.Error(
+                'remove-border-tablet-invalid-tablet',
+                'Unable to remove a tablet outside the border chart',
+              );
+            }
             const newBorderTablets = existingBorder.numberOfTablets - 1;
 
             if (newBorderTablets === 0) {
@@ -1734,6 +1884,18 @@ Meteor.methods({
             check(colorIndex, validPaletteIndexCheck);
 
             const borderKey = side === 'left' ? 'leftBorder' : 'rightBorder';
+            const border = pattern[borderKey];
+            if (
+              !border ||
+              tablet >= border.numberOfTablets ||
+              holesToSet.some((hole) => hole >= border.holes)
+            ) {
+              throw new Meteor.Error(
+                'edit-border-cell-invalid-position',
+                'The cell is outside the border chart',
+              );
+            }
+
             const setObj = {};
             holesToSet.forEach((holeIndex) => {
               setObj[`${borderKey}.threading.${holeIndex}.${tablet}`] =
@@ -1754,14 +1916,11 @@ Meteor.methods({
             check(tabletOrientation, String);
 
             const borderKey = side === 'left' ? 'leftBorder' : 'rightBorder';
-            return Patterns.updateAsync(
-              { _id },
-              {
-                $set: {
-                  [`${borderKey}.orientations.${tablet}`]: tabletOrientation,
-                },
+            return updateCurrentPattern({
+              $set: {
+                [`${borderKey}.orientations.${tablet}`]: tabletOrientation,
               },
-            );
+            });
           }
 
           case 'editBorderWeavingCell': {
@@ -1781,17 +1940,34 @@ Meteor.methods({
               );
             }
 
+            if (
+              row < 0 ||
+              row >= numberOfRows ||
+              tablet >= border.numberOfTablets
+            ) {
+              throw new Meteor.Error(
+                'edit-border-cell-invalid-position',
+                'The cell is outside the border chart',
+              );
+            }
+
+            checkToggleValues();
             const newWeavingInstructions = toggleWeavingDirectionFromRow(
               border.weavingInstructions,
               row,
               tablet,
             );
 
-            return Patterns.updateAsync(
-              { _id },
+            return updatePatternAndDerivedFields(
               {
                 $set: {
                   [`${borderKey}.weavingInstructions`]: newWeavingInstructions,
+                },
+              },
+              {
+                [borderKey]: {
+                  ...border,
+                  weavingInstructions: newWeavingInstructions,
                 },
               },
             );
@@ -1806,6 +1982,19 @@ Meteor.methods({
             check(numberOfTurns, Match.Integer);
 
             const borderKey = side === 'left' ? 'leftBorder' : 'rightBorder';
+            const border = pattern[borderKey];
+            if (
+              !border ||
+              tablet >= border.numberOfTablets ||
+              row < 0 ||
+              row >= numberOfRows
+            ) {
+              throw new Meteor.Error(
+                'edit-border-cell-invalid-position',
+                'The cell is outside the border chart',
+              );
+            }
+
             const setFields = {
               [`${borderKey}.weavingInstructions.${row}.${tablet}.numberOfTurns`]:
                 numberOfTurns,
@@ -1824,15 +2013,11 @@ Meteor.methods({
             check(tabletIncludeInTwist, Boolean);
 
             const borderKey = side === 'left' ? 'leftBorder' : 'rightBorder';
-            return Patterns.updateAsync(
-              { _id },
-              {
-                $set: {
-                  [`${borderKey}.includeInTwist.${tablet}`]:
-                    tabletIncludeInTwist,
-                },
+            return updateCurrentPattern({
+              $set: {
+                [`${borderKey}.includeInTwist.${tablet}`]: tabletIncludeInTwist,
               },
-            );
+            });
           }
           case 'replaceColorInThreading':
             ({ fromColorIndex, toColorIndex } = data);

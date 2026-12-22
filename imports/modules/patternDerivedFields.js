@@ -8,10 +8,10 @@ var PATTERN_DERIVED_SOURCE_FIELDS = [
   'rightBorder',
 ];
 
-function getPatternDerivedSourceSelector(pattern) {
+function getPatternDerivedSourceSelector(pattern, extraFields = []) {
   var selector = {};
 
-  PATTERN_DERIVED_SOURCE_FIELDS.forEach((field) => {
+  [...PATTERN_DERIVED_SOURCE_FIELDS, ...extraFields].forEach((field) => {
     selector[field] = Object.prototype.hasOwnProperty.call(pattern, field)
       ? pattern[field]
       : { $exists: false };

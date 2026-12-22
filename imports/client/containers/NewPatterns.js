@@ -1,15 +1,16 @@
+import {
+  getPatternPageQuery,
+  subscribeToPatternPage,
+  withPatternPageErrors,
+} from '../modules/patternPage';
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Col, Container, Row, Spinner } from 'reactstrap';
+import { Alert, Button, Col, Container, Row, Spinner } from 'reactstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
 import store from '../modules/store';
-import {
-  getIsLoading,
-  setIsLoading,
-  setPatternCountUserId,
-} from '../modules/pattern';
+import { getIsLoading, setIsLoading } from '../modules/pattern';
 import { PatternPreviews, Patterns, Tags } from '../../modules/collection';
 import Loading from '../components/Loading';
 import MainMenu from '../components/MainMenu';
@@ -17,23 +18,16 @@ import PatternFilterForm from '../forms/PatternFilterForm';
 import PaginatedList from '../components/PaginatedList';
 import PatternList from '../components/PatternList';
 import PatternCountObserver from '../components/PatternCountObserver';
+import PatternFilterStateSync from '../components/PatternFilterStateSync';
 
 import secondaryPatternSubscriptions from '../modules/secondaryPatternSubscriptions';
 import { isPatternCountCurrent } from '../modules/patternCount';
-import queryString from 'query-string';
 
 import './Home.scss';
 
 const bodyClass = 'new-patterns';
 
 class NewPatterns extends Component {
-  constructor(props) {
-    super(props);
-    const { dispatch } = props;
-
-    dispatch(setPatternCountUserId(undefined));
-  }
-
   componentDidMount() {
     document.body.classList.add(bodyClass);
   }
@@ -48,6 +42,12 @@ class NewPatterns extends Component {
       dispatch,
       errors,
       history,
+      invalidPage,
+      pageError,
+      countError,
+      countRetry,
+      onCountError,
+      retryPatternPage,
       isLoading,
       patternCountIsReady,
       isResultsLoading,
@@ -61,7 +61,11 @@ class NewPatterns extends Component {
 
     return (
       <PageWrapper dispatch={dispatch} errors={errors}>
-        <PatternCountObserver searchTerm={searchTerm} />
+        <PatternFilterStateSync />
+        <PatternCountObserver
+          countRetry={countRetry}
+          onCountError={onCountError}
+        />
         <MainMenu />
         <div className='menu-selected-area'>
           {isLoading && <Loading />}
@@ -75,23 +79,40 @@ class NewPatterns extends Component {
           {!isLoading && (
             <>
               <PatternFilterForm />
-              {isResultsLoading ? (
-                <div
-                  aria-label='Loading patterns'
-                  className='d-flex justify-content-center py-5'
-                  role='status'
-                >
-                  <Spinner color='secondary' />
-                </div>
-              ) : (
-                <PaginatedList
-                  currentPageNumber={currentPageNumber}
-                  dispatch={dispatch}
-                  history={history}
-                  itemCount={patternCount}
-                  itemCountReady={patternCountIsReady}
-                  resultCountLabel='pattern'
-                >
+              <PaginatedList
+                currentPageNumber={currentPageNumber}
+                dispatch={dispatch}
+                history={history}
+                itemCount={patternCount}
+                invalidPage={invalidPage}
+                itemCountReady={patternCountIsReady && !countError}
+                useForcePage
+                resultCountLabel='pattern'
+              >
+                {!pageError && countError && (
+                  <Alert color='danger'>
+                    Unable to count patterns. {countError}{' '}
+                    <Button color='link' onClick={retryPatternPage}>
+                      Try again
+                    </Button>
+                  </Alert>
+                )}
+                {pageError ? (
+                  <Alert color='danger'>
+                    Unable to load patterns. {pageError}{' '}
+                    <Button color='link' onClick={retryPatternPage}>
+                      Try again
+                    </Button>
+                  </Alert>
+                ) : isResultsLoading ? (
+                  <div
+                    aria-label='Loading patterns'
+                    className='d-flex justify-content-center py-5'
+                    role='status'
+                  >
+                    <Spinner color='secondary' />
+                  </div>
+                ) : (
                   <PatternList
                     dispatch={dispatch}
                     patternPreviews={patternPreviews}
@@ -99,8 +120,8 @@ class NewPatterns extends Component {
                     tags={tags}
                     users={users}
                   />
-                </PaginatedList>
-              )}
+                )}
+              </PaginatedList>
             </>
           )}
         </div>
@@ -128,6 +149,12 @@ NewPatterns.propTypes = {
   filterMinTablets: PropTypes.number,
   filterPatternTypes: PropTypes.arrayOf(PropTypes.string),
   filterWillRepeat: PropTypes.bool,
+  invalidPage: PropTypes.bool,
+  pageError: PropTypes.string,
+  countError: PropTypes.string,
+  countRetry: PropTypes.number.isRequired,
+  onCountError: PropTypes.func.isRequired,
+  retryPatternPage: PropTypes.func.isRequired,
   itemsPerPage: PropTypes.number.isRequired,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   isLoading: PropTypes.bool.isRequired,
@@ -144,14 +171,8 @@ NewPatterns.propTypes = {
 function mapStateToProps(state, ownProps) {
   const { itemsPerPage } = state.page;
   // find page number as URL query parameter, if present, in the form '/?page=1'
-  let currentPageNumber = 1;
-  const parsed = queryString.parse(ownProps.location.search);
-  const page = parseInt(parsed.page, 10);
-  const searchTerm = typeof parsed.search === 'string' ? parsed.search : '';
-
-  if (!Number.isNaN(page) && page > 0) {
-    currentPageNumber = page;
-  }
+  const pageQuery = getPatternPageQuery(ownProps.location.search, itemsPerPage);
+  const { patternSearchTerm: searchTerm } = state.pattern;
 
   const {
     filterHasIdlePicks,
@@ -167,8 +188,9 @@ function mapStateToProps(state, ownProps) {
   } = state.pattern;
 
   return {
-    currentPageNumber: currentPageNumber, // read the url parameter to find the currentPage
+    ...pageQuery,
     errors: state.errors,
+    searchTerm,
     filterHasIdlePicks,
     filterHasMissedHole,
     filterIsTwistNeutral,
@@ -181,13 +203,11 @@ function mapStateToProps(state, ownProps) {
     filterWillRepeat,
     isLoading: getIsLoading(state),
     itemsPerPage,
-    pageSkip: (currentPageNumber - 1) * itemsPerPage,
     patternCount: state.pattern.patternCount,
     patternCountIsReady: isPatternCountCurrent(state.pattern, {
       ...state.pattern,
       searchTerm,
     }),
-    searchTerm,
   };
 }
 
@@ -211,41 +231,48 @@ const Tracker = withTracker((props) => {
   const state = store.getState();
   const isLoading = getIsLoading(state);
 
+  Meteor.subscribe('tags');
+  const pageArgs = {
+    filterHasIdlePicks,
+    filterHasMissedHole,
+    filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
+    filterMaxTablets,
+    filterMinColors,
+    filterMinTablets,
+    filterPatternTypes,
+    filterWillRepeat,
+    searchTerm,
+    limit: itemsPerPage,
+    skip: pageSkip,
+  };
+  const {
+    pageField,
+    error: pageError,
+    handle,
+    callbacks,
+  } = subscribeToPatternPage('newPatterns', pageArgs, props);
   const patterns = Patterns.find(
-    {},
+    { [pageField]: true },
     {
-      sort: { createdAt: -1 },
-      limit: itemsPerPage,
+      sort: { createdAt: -1, _id: 1 },
     },
   ).fetch();
+  const resultsReady =
+    Boolean(pageError) ||
+    (handle.ready() &&
+      secondaryPatternSubscriptions(patterns, callbacks).ready());
 
-  Meteor.subscribe('tags');
-
-  const secondaryHandles = secondaryPatternSubscriptions(patterns);
-  const handle = Meteor.subscribe('newPatterns', {
-      filterHasIdlePicks,
-      filterHasMissedHole,
-      filterIsTwistNeutral,
-      filterHoles,
-      filterMaxColors,
-      filterMaxTablets,
-      filterMinColors,
-      filterMinTablets,
-      filterPatternTypes,
-      filterWillRepeat,
-      searchTerm,
-      limit: itemsPerPage,
-      skip: pageSkip,
-  });
-
-  if (isLoading && handle.ready() && secondaryHandles?.ready()) {
+  if (isLoading && resultsReady) {
     setTimeout(() => {
       dispatch(setIsLoading(false));
     }, 1);
   }
 
   return {
-    isResultsLoading: !handle.ready(),
+    isResultsLoading: !resultsReady,
+    pageError,
     patterns,
     patternPreviews: PatternPreviews.find().fetch(),
     tags: Tags.find().fetch(),
@@ -253,4 +280,4 @@ const Tracker = withTracker((props) => {
   };
 })(NewPatterns);
 
-export default connect(mapStateToProps)(Tracker);
+export default connect(mapStateToProps)(withPatternPageErrors(Tracker));

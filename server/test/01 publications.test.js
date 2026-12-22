@@ -126,7 +126,73 @@ if (Meteor.isServer) {
     afterEach(() => {
       unwrapUser();
     });
+    it('rejects page sizes outside the supported bounds', async () => {
+      for (const publication of ['patterns', 'newPatterns', 'userPatterns']) {
+        const userId = this.currentUser._id;
+        const handler = Meteor.server.publish_handlers[publication];
+        for (const limit of [0, Math.max(...ALLOWED_ITEMS_PER_PAGE) + 1]) {
+          let failure;
+          try {
+            await handler.call({ userId }, { userId, limit });
+          } catch (error) {
+            failure = error;
+          }
+          assert.match(failure?.message || '', /Match error/);
+        }
+      }
+    });
+
     describe('publish patterns', () => {
+      it('marks only the requested page and publishes it before ready', async () => {
+        const pageField = 'patternPage_1234567890abcdef12345678';
+        const added = [];
+        let stop;
+        let ready = false;
+        const publication = {
+          userId: this.currentUser._id,
+          onStop(callback) {
+            stop = callback;
+          },
+          added(collection, id, fields) {
+            assert.equal(collection, 'patterns');
+            assert.isFalse(ready);
+            added.push({ id, fields });
+          },
+          ready() {
+            ready = true;
+          },
+        };
+
+        try {
+          await Meteor.server.publish_handlers.patterns.call(publication, {
+            limit: 1,
+            pageField,
+          });
+          assert.isTrue(ready);
+          assert.lengthOf(added, 1);
+          assert.isTrue(added[0].fields[pageField]);
+        } finally {
+          stop?.();
+        }
+      });
+
+      it('rejects page fields longer than the generated format', async () => {
+        let failure;
+        try {
+          await Meteor.server.publish_handlers.patterns.call(
+            { userId: this.currentUser._id },
+            {
+              limit: 1,
+              pageField: `patternPage_${'a'.repeat(25)}`,
+            },
+          );
+        } catch (error) {
+          failure = error;
+        }
+
+        assert.match(failure?.message || '', /Match error/);
+      });
+
       it('should publish nothing if user not logged in', async () => {
         // Create mock publication context for not logged in user
         const mockContext = {
@@ -196,7 +262,7 @@ if (Meteor.isServer) {
         assert.equal(result.length, 2);
 
         // check the published pattern
-        const testPattern = result[0];
+        const testPattern = result.find(({ _id }) => _id === this.pattern1._id);
 
         assert.equal(testPattern.createdBy, this.currentUser._id);
 
@@ -1389,79 +1455,47 @@ if (Meteor.isServer) {
       });
     });
     // /////////////////////////
-    describe('publish userPatterns', () => {
-      it("should publish all the user's patterns if the user is logged in", async () => {
-        const { publicMyPatternNames, privateMyPatternNames } =
-          await createManyPatterns();
+    describe('publish userPatterns pagination', () => {
+      [true, false].forEach((loggedIn) => {
+        it(
+          loggedIn
+            ? 'includes the owner’s private patterns'
+            : 'only includes public patterns for guests',
+          async () => {
+            const { publicMyPatternNames, privateMyPatternNames } =
+              await createManyPatterns();
+            const userId = this.currentUser._id;
+            const limit = ALLOWED_ITEMS_PER_PAGE[0];
+            const expectedNames = (
+              loggedIn
+                ? publicMyPatternNames.concat(privateMyPatternNames)
+                : publicMyPatternNames
+            )
+              .sort()
+              .slice(0, limit);
+            const names = [];
+            let stop;
 
-        // Query the database directly with the same query the publication would use
-        const result = await Patterns.find(
-          {
-            $and: [
-              { numberOfTablets: { $gte: 1 } },
-              { numberOfTablets: { $lte: 32 } },
-              { createdBy: this.currentUser._id },
-              {
-                $or: [
-                  { isPublic: { $eq: true } },
-                  { createdBy: this.currentUser._id },
-                ],
-              },
-            ],
+            try {
+              await Meteor.server.publish_handlers.userPatterns.call(
+                {
+                  userId: loggedIn ? userId : null,
+                  onStop(callback) {
+                    stop = callback;
+                  },
+                  added(_collection, _id, fields) {
+                    names.push(fields.nameSort);
+                  },
+                  ready() {},
+                },
+                { userId, limit, filterMinTablets: 1, filterMaxTablets: 32 },
+              );
+              assert.deepEqual(names.sort(), expectedNames);
+            } finally {
+              stop?.();
+            }
           },
-          {
-            sort: { nameSort: 1 },
-            skip: 0,
-            limit: ALLOWED_ITEMS_PER_PAGE[0],
-          },
-        ).fetchAsync();
-
-        const allPatterns = publicMyPatternNames.concat(privateMyPatternNames);
-        const expectedNames = allPatterns
-          .sort()
-          .slice(0, ITEMS_PER_PREVIEW_LIST);
-
-        // these should be the first patterns alphabetically
-        result.forEach((pattern) => {
-          assert.notEqual(expectedNames.indexOf(pattern.nameSort), -1);
-        });
-
-        assert.equal(result.length, ALLOWED_ITEMS_PER_PAGE[0]);
-      });
-      it('should publish only public patterns if the user is not logged in', async () => {
-        const { publicMyPatternNames } = await createManyPatterns();
-        const userId = this.currentUser._id;
-
-        // no user logged in
-        // Query the database directly with the same query the publication would use
-        const result = await Patterns.find(
-          {
-            $and: [
-              { numberOfTablets: { $gte: 1 } },
-              { numberOfTablets: { $lte: 32 } },
-              { createdBy: userId },
-              {
-                isPublic: { $eq: true },
-              },
-            ],
-          },
-          {
-            sort: { nameSort: 1 },
-            skip: 0,
-            limit: ALLOWED_ITEMS_PER_PAGE[0],
-          },
-        ).fetchAsync();
-
-        const expectedNames = publicMyPatternNames
-          .sort()
-          .slice(0, ITEMS_PER_PREVIEW_LIST);
-
-        // these should be the first patterns alphabetically
-        result.forEach((pattern) => {
-          assert.notEqual(expectedNames.indexOf(pattern.nameSort), -1);
-        });
-
-        assert.equal(result.length, ALLOWED_ITEMS_PER_PAGE[0]);
+        );
       });
     });
     // /////////////////////////

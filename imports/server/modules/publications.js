@@ -1,5 +1,5 @@
+import { publishPatternCount } from './patternCount';
 import { check } from 'meteor/check';
-import { Roles } from 'meteor/roles';
 import {
   ColorBooks,
   FAQ,
@@ -10,7 +10,7 @@ import {
   Tags,
 } from '../../modules/collection';
 import {
-  // ITEMS_PER_PAGE,
+  ALLOWED_ITEMS_PER_PAGE,
   ITEMS_PER_PREVIEW_LIST,
   USER_FIELDS,
 } from '../../modules/parameters';
@@ -27,7 +27,6 @@ import {
 } from '../../modules/permissionQueries';
 // arrow functions lose "this" context
 /* eslint-disable func-names */
-/* eslint-disable prefer-arrow-callback */
 
 // don't allow users to edit their profile
 // https://docs.meteor.com/api/accounts.html
@@ -108,6 +107,7 @@ const patternFields = {
   ...{
     holeHandedness: 1,
     includeInTwist: 1,
+    layoutRevision: 1,
     leftBorder: 1,
     orientations: 1,
     palette: 1,
@@ -121,6 +121,46 @@ const patternFields = {
     weftColor: 1,
   },
 };
+
+async function publishPatternPage(publication, cursor, fields) {
+  let observer;
+  let stopped = false;
+  publication.onStop(() => {
+    stopped = true;
+    observer?.stop();
+  });
+
+  observer = await cursor.observeChangesAsync({
+    added(id, pattern) {
+      if (!stopped)
+        publication.added('patterns', id, { ...pattern, ...fields });
+    },
+    changed(id, changes) {
+      if (!stopped) publication.changed('patterns', id, changes);
+    },
+    removed(id) {
+      if (!stopped) publication.removed('patterns', id);
+    },
+  });
+
+  if (stopped) {
+    observer.stop();
+    return;
+  }
+
+  publication.ready();
+}
+
+const maxPatternPageSize = Math.max(...ALLOWED_ITEMS_PER_PAGE);
+const patternPageLimitCheck = Match.Where((limit) => {
+  check(limit, Match.Integer);
+  return limit > 0 && limit <= maxPatternPageSize;
+});
+
+const patternPageFieldCheck = Match.Where((value) => {
+  check(value, String);
+  return /^patternPage_[0-9a-f]{24}$/.test(value);
+});
 
 // ////////////////////////////////
 // All patterns
@@ -138,10 +178,10 @@ Meteor.publish(
     filterPatternTypes,
     filterWillRepeat,
     searchTerm,
+    pageField,
     skip = 0,
     limit,
   }) {
-    // this needs to return the same number of patterns as the getPatternCount method, for pagination
     check(filterHasIdlePicks, Match.Maybe(Boolean));
     check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
@@ -149,8 +189,9 @@ Meteor.publish(
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
     check(searchTerm, Match.Maybe(String));
-    check(limit, positiveIntegerCheck);
+    check(limit, patternPageLimitCheck);
     check(skip, positiveIntegerCheck);
+    check(pageField, Match.Maybe(patternPageFieldCheck));
 
     const selector = await getPatternQuery({
       viewerId: this.userId,
@@ -167,12 +208,15 @@ Meteor.publish(
       searchTerm,
     });
 
-    return Patterns.find(selector, {
+    const cursor = Patterns.find(selector, {
       fields: patternsFields,
-      sort: { nameSort: 1 },
+      sort: { nameSort: 1, _id: 1 },
       skip,
       limit,
     });
+    return pageField
+      ? publishPatternPage(this, cursor, { [pageField]: true })
+      : cursor;
   },
 );
 
@@ -195,14 +239,6 @@ Meteor.publish(
   }) {
     check(countId, nonEmptyStringCheck);
     check(userId, Match.Maybe(String));
-
-    const publication = this;
-    let observer;
-    let stopped = false;
-    this.onStop(() => {
-      stopped = true;
-      observer?.stop();
-    });
 
     if (userId && !(await Meteor.users.findOneAsync({ _id: userId }))) {
       throw new Meteor.Error(
@@ -227,37 +263,7 @@ Meteor.publish(
       searchTerm,
     });
 
-    if (stopped) {
-      return;
-    }
-
-    let count = 0;
-    let initializing = true;
-    observer = await Patterns.find(selector, {
-      fields: { _id: 1 },
-    }).observeChangesAsync({
-      added() {
-        count += 1;
-        if (!initializing) {
-          publication.changed('patternCounts', countId, { count });
-        }
-      },
-      removed() {
-        count -= 1;
-        if (!initializing) {
-          publication.changed('patternCounts', countId, { count });
-        }
-      },
-    });
-
-    if (stopped) {
-      observer.stop();
-      return;
-    }
-
-    this.added('patternCounts', countId, { count });
-    this.ready();
-    initializing = false;
+    return publishPatternCount(this, countId, selector);
   },
 );
 
@@ -340,10 +346,10 @@ Meteor.publish(
     filterPatternTypes,
     filterWillRepeat,
     searchTerm,
+    pageField,
     skip = 0,
     limit,
   }) {
-    // this needs to return the same number of patterns as the getPatternCount method, for pagination
     check(filterHasIdlePicks, Match.Maybe(Boolean));
     check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
@@ -351,8 +357,9 @@ Meteor.publish(
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
     check(searchTerm, Match.Maybe(String));
-    check(limit, positiveIntegerCheck);
+    check(limit, patternPageLimitCheck);
     check(skip, positiveIntegerCheck);
+    check(pageField, Match.Maybe(patternPageFieldCheck));
 
     const selector = await getPatternQuery({
       viewerId: this.userId,
@@ -369,14 +376,16 @@ Meteor.publish(
       searchTerm,
     });
 
-    const patternsToPublish = Patterns.find(selector, {
+    const cursor = Patterns.find(selector, {
       fields: patternsFields,
-      sort: { createdAt: -1 },
+      sort: { createdAt: -1, _id: 1 },
       skip,
       limit,
     });
 
-    return patternsToPublish;
+    return pageField
+      ? publishPatternPage(this, cursor, { [pageField]: true })
+      : cursor;
   },
 );
 
@@ -409,11 +418,11 @@ Meteor.publish(
     filterPatternTypes,
     filterWillRepeat,
     searchTerm,
+    pageField,
     skip = 0,
     limit,
     userId,
   }) {
-    // this needs to return the same number of patterns as the getPatternCount method, for pagination
     check(filterHasIdlePicks, Match.Maybe(Boolean));
     check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
@@ -421,17 +430,11 @@ Meteor.publish(
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
     check(searchTerm, Match.Maybe(String));
-    check(limit, positiveIntegerCheck);
+    check(limit, patternPageLimitCheck);
     check(skip, positiveIntegerCheck);
+    check(pageField, Match.Maybe(patternPageFieldCheck));
     check(userId, nonEmptyStringCheck);
 
-    const self = this;
-    let observer;
-    let stopped = false;
-    this.onStop(() => {
-      stopped = true;
-      observer?.stop();
-    });
     const selector = await getPatternQuery({
       viewerId: this.userId,
       userId,
@@ -448,29 +451,18 @@ Meteor.publish(
       searchTerm,
     });
 
-    if (stopped) {
-      return;
-    }
-
-    observer = Patterns.find(selector, {
+    const cursor = Patterns.find(selector, {
       fields: patternsFields,
-      sort: { nameSort: 1 },
+      sort: { nameSort: 1, _id: 1 },
       skip,
       limit,
-    }).observeChanges({
-      added(_id, fields) {
-        self.added('patterns', _id, { ...fields, pagesData: true });
-      },
-      changed(_id, fields) {
-        self.changed('patterns', _id, fields);
-      },
-      removed(_id) {
-        self.removed('patterns', _id);
-      },
     });
 
-    // this is a hack to differentiate paginated list data from (for example) patterns loaded as part of Set data. Stopping the patternsById subscription does not remove the patterns from Minimongo and I can't work out why, so the client needs a way to filter data for pages.
-    self.ready();
+    return publishPatternPage(
+      this,
+      cursor,
+      pageField ? { [pageField]: true } : { pagesData: true },
+    );
   },
 );
 
@@ -512,7 +504,6 @@ Meteor.publish('patternPreviews', async function ({ patternIds }) {
   }).fetchAsync();
 
   previews.forEach((PatternPreview) => {
-    // eslint-disable-line no-param-reassign
     PatternPreview.rootAddress = `https://${process.env.AWS_BUCKET}.s3.amazonaws.com`; // allows us to switch environments for test
     self.added('patternPreviews', PatternPreview._id, PatternPreview);
   });

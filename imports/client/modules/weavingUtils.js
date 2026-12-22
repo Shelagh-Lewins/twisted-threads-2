@@ -140,6 +140,7 @@ export const getPrevColor = ({
   offset,
   palette,
   threadingForTablet,
+  emptyHoleColor = EMPTY_HOLE_COLOR,
 }) => {
   let prevHoleIndex =
     direction === 'F' ? holeToShow + offset : holeToShow - offset;
@@ -148,7 +149,7 @@ export const getPrevColor = ({
   const colorIndex = threadingForTablet[prevHoleIndex];
 
   if (colorIndex === -1) {
-    return EMPTY_HOLE_COLOR;
+    return emptyHoleColor;
   }
 
   return palette[colorIndex];

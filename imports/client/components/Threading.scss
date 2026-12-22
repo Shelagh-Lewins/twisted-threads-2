@@ -23,6 +23,11 @@
   .threading {
     padding-right: 0;
   }
+
+  // The editing min-width would otherwise let flex shrink the main chart below its content width.
+  > .threading {
+    flex: 0 0 auto;
+  }
 }
 
 .threading {

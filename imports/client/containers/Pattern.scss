@@ -5,6 +5,21 @@
   min-height: 100vh;
   position: relative;
 
+  .pattern-saving-status {
+    margin-left: 8px;
+    white-space: nowrap;
+  }
+
+  .pattern-saving-status-announcer {
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
   .main-container {
     margin: 0 0 0 8px;
   }

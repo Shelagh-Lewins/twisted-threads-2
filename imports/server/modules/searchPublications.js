@@ -157,6 +157,19 @@ Meteor.startup(async () => {
       { background: true },
     );
 
+    // Keep the public listing sort ahead of the tablet range so MongoDB can
+    // stop scanning once it has a page. The _id field breaks sort ties.
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
+      { isPublic: 1, nameSort: 1, _id: 1, numberOfTablets: 1 },
+      { name: 'public_pattern_name_page', background: true },
+    );
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
+      { isPublic: 1, createdAt: -1, _id: 1, numberOfTablets: 1 },
+      { name: 'public_pattern_date_page', background: true },
+    );
+
     // ColorBooks
     await createIndexIfEquivalentExists(
       ColorBooks.rawCollection(),
@@ -273,7 +286,7 @@ Meteor.publish('search.patterns', async function (searchTerm, limit = 20) {
   }
 
   const permission = getPatternPermissionQuery(this.userId);
-  const patternSearchFilter = await getPatternSearchFilter(trimmed);
+  const patternSearchFilter = getPatternSearchFilter(trimmed);
 
   const selector = {
     $and: [permission, patternSearchFilter],

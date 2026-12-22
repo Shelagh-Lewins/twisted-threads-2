@@ -11,6 +11,7 @@
   "license": "MIT",
   "scripts": {
     "start": "meteor run",
+    "lint": "eslint .",
     "test": "TEST_WATCH=1 meteor test --driver-package meteortesting:mocha",
     "test-app": "TEST_WATCH=1 meteor test --full-app --driver-package meteortesting:mocha",
     "visualize": "meteor --production --extra-packages bundle-visualizer"
@@ -63,6 +64,7 @@
     "xml-js": "^1.6.11"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@typescript-eslint/eslint-plugin": "^8.19.0",
     "@typescript-eslint/parser": "^8.19.0",
     "chai": "^5.1.2",
@@ -75,6 +77,8 @@
     "eslint-plugin-prettier": "^5.2.1",
     "eslint-plugin-react": "^7.37.3",
     "eslint-plugin-react-hooks": "^5.1.0",
+    "globals": "^14.0.0",
+    "prettier": "^3.7.4",
     "puppeteer": "^23.11.1",
     "sass-lint": "^1.13.1"
   }

@@ -46,8 +46,7 @@ function describePaletteColor(color) {
 
 function isValidHexColor(color) {
   return (
-    typeof color === 'string' &&
-    /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim())
+    typeof color === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)
   );
 }
 
@@ -59,7 +58,7 @@ function normalizePaletteWithReport(palette) {
   var repairs = [];
   var normalizedPalette = Array.from(palette, (color, index) => {
     var normalized = normalizeHexColor(color);
-    if (!isValidHexColor(color)) {
+    if (!isValidHexColor(typeof color === 'string' ? color.trim() : color)) {
       repairs.push({
         index,
         originalValue: describePaletteColor(color),
@@ -127,6 +126,7 @@ ThreadColorCounts = {
   getPatternThreadColorCount,
   getPatternThreadColorSummary,
   getThreadColorSummaryByPaletteIndex,
+  isValidHexColor,
   normalizePalette,
   normalizePaletteWithReport,
 };

@@ -2,6 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
 
+import { getTabletGuides } from '../modules/pattern';
 import './VerticalGuides.scss';
 
 function VerticalGuides(props) {
@@ -70,7 +71,7 @@ function mapStateToProps(state) {
   return {
     showTabletGuides: state.pattern.showTabletGuides,
     showCenterGuide: state.pattern.showCenterGuide,
-    tabletGuides: state.pattern.tabletGuides,
+    tabletGuides: getTabletGuides(state),
   };
 }
 

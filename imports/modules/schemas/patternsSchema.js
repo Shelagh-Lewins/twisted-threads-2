@@ -64,6 +64,11 @@ const PatternsSchema = new SimpleSchema({
     label: 'Pattern is twist neutral',
     optional: true,
   },
+  layoutRevision: {
+    type: SimpleSchema.Integer,
+    min: 0,
+    optional: true,
+  },
   modifiedAt: {
     type: Date,
     label: 'Modified at date',

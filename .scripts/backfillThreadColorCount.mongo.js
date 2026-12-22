@@ -40,16 +40,13 @@ const runBackfill = async () => {
     .getSiblingDB(migrationOptions.database)
     .getCollection('patterns');
   const totalPatterns = await patterns.countDocuments({});
-  const buildSnapshotFilter = (pattern) => {
-    // Exact equality on nested source documents is order-sensitive.
-    const filter = { _id: pattern._id };
-    DERIVED_FIELDS.forEach((field) => {
-      filter[field] = Object.prototype.hasOwnProperty.call(pattern, field)
-        ? pattern[field]
-        : { $exists: false };
-    });
-    return filter;
-  };
+  const buildSnapshotFilter = (pattern) => ({
+    _id: pattern._id,
+    ...PatternDerivedFields.getPatternDerivedSourceSelector(
+      pattern,
+      DERIVED_FIELDS,
+    ),
+  });
   const calculateDerivedFields = (pattern) => {
     try {
       return PatternDerivedFields.getPatternDerivedFields(pattern);

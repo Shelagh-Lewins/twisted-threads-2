@@ -5,18 +5,10 @@ import { Button, Col, Row } from 'reactstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
-import { useHistory, useLocation } from 'react-router-dom';
-import queryString from 'query-string';
+import { useHistory } from 'react-router-dom';
 import validateInteger from '../modules/validateInteger';
-import {
-  setPatternFilters,
-  updateFilterHasIdlePicks,
-  updateFilterHasMissedHole,
-  updateFilterHoles,
-  updateFilterPatternTypes,
-  updateFilterRemove,
-} from '../modules/pattern';
-import { changePage } from '../modules/page';
+import { setPatternFilters, updateFilterRemove } from '../modules/pattern';
+import { mergePatternFilterQuery } from '../modules/patternPage';
 import {
   ALLOWED_HOLES,
   ALLOWED_PATTERN_TYPES,
@@ -40,29 +32,19 @@ const PatternFilterForm = (props) => {
     maxTablets,
     minColors,
     minTablets,
+    searchTerm,
     willRepeat,
   } = props;
   const history = useHistory();
-  const location = useLocation();
   const filterTimeout = useRef(null);
-  const parsedQuery = queryString.parse(location.search);
-  const searchTerm =
-    typeof parsedQuery.search === 'string' ? parsedQuery.search : '';
 
-  const updateSearchInUrl = (value) => {
-    const query = queryString.parse(history.location.search);
-    const normalizedValue = value.trim();
-
-    if (normalizedValue) {
-      query.search = normalizedValue;
-    } else {
-      delete query.search;
-    }
-
-    query.page = 1;
+  const updateSearchInUrl = (filters) => {
+    const search = mergePatternFilterQuery(history.location.search, filters, {
+      resetPage: true,
+    });
     history.replace({
       pathname: history.location.pathname,
-      search: `?${queryString.stringify(query)}`,
+      search,
       hash: history.location.hash,
     });
   };
@@ -111,7 +93,7 @@ const PatternFilterForm = (props) => {
 
     const minColorsError = validateInteger({
       max: DEFAULT_PALETTE.length,
-      min: 0,
+      min: 1,
       required: false,
       value: values.minColors,
     });
@@ -122,7 +104,7 @@ const PatternFilterForm = (props) => {
 
     const maxColorsError = validateInteger({
       max: DEFAULT_PALETTE.length,
-      min: 0,
+      min: 1,
       required: false,
       value: values.maxColors,
     });
@@ -163,54 +145,35 @@ const PatternFilterForm = (props) => {
         clearTimeout(filterTimeout.current);
       }
 
-      const submittedSearchTerm = values.searchTerm.trim();
-
       dispatch(setPatternFilters(values));
-      updateSearchInUrl(submittedSearchTerm);
+      updateSearchInUrl(values);
     },
   });
 
   const filterActive =
     Boolean(formik.values.searchTerm.trim()) ||
-    (maxTablets !== undefined && maxTablets !== null) ||
-    (minTablets !== undefined && minTablets !== null) ||
-    (maxColors !== undefined && maxColors !== null) ||
-    (minColors !== undefined && minColors !== null) ||
-    isTwistNeutral ||
-    willRepeat ||
-    filterHasIdlePicks ||
-    filterHasMissedHole ||
-    filterHoles.length > 0 ||
-    filterPatternTypes.length > 0;
+    formik.values.maxTablets !== '' ||
+    formik.values.minTablets !== '' ||
+    formik.values.maxColors !== '' ||
+    formik.values.minColors !== '' ||
+    formik.values.isTwistNeutral ||
+    formik.values.willRepeat ||
+    formik.values.filterHasIdlePicks ||
+    formik.values.filterHasMissedHole ||
+    formik.values.filterHoles.length > 0 ||
+    formik.values.filterPatternTypes.length > 0;
 
   const { setFieldValue } = formik;
 
-  const handleChangeFeatureFilter = (fieldName, updateFilter) => (e) => {
-    const { checked } = e.target;
-
-    setFieldValue(fieldName, checked);
-    updateSearchInUrl(formik.values.searchTerm);
-    dispatch(updateFilter(checked));
+  const applyFilter = (fieldName, value) => {
+    setFieldValue(fieldName, value);
+    setFilterTimeout(0);
   };
 
-  const handleChangeFilterHasMissedHole = handleChangeFeatureFilter(
-    'filterHasMissedHole',
-    updateFilterHasMissedHole,
-  );
-  const handleChangeFilterHasIdlePicks = handleChangeFeatureFilter(
-    'filterHasIdlePicks',
-    updateFilterHasIdlePicks,
-  );
-
-  const applyMultiSelectFilter = (fieldName, values, updateFilter) => {
-    if (filterTimeout.current) {
-      clearTimeout(filterTimeout.current);
-    }
-
-    setFieldValue(fieldName, values);
-    updateSearchInUrl(formik.values.searchTerm);
-    dispatch(updateFilter(values));
-  };
+  const handleChangeFilterHasMissedHole = (event) =>
+    applyFilter('filterHasMissedHole', event.target.checked);
+  const handleChangeFilterHasIdlePicks = (event) =>
+    applyFilter('filterHasIdlePicks', event.target.checked);
 
   const handleChangeFilterHoles = (e) => {
     const hole = Number(e.target.value);
@@ -218,7 +181,7 @@ const PatternFilterForm = (props) => {
       ? formik.values.filterHoles.filter((value) => value !== hole)
       : [...formik.values.filterHoles, hole];
 
-    applyMultiSelectFilter('filterHoles', selectedHoles, updateFilterHoles);
+    applyFilter('filterHoles', selectedHoles);
   };
 
   const handleChangeFilterPatternTypes = (e) => {
@@ -231,11 +194,7 @@ const PatternFilterForm = (props) => {
         )
       : [...formik.values.filterPatternTypes, value];
 
-    applyMultiSelectFilter(
-      'filterPatternTypes',
-      selectedPatternTypes,
-      updateFilterPatternTypes,
-    );
+    applyFilter('filterPatternTypes', selectedPatternTypes);
   };
 
   const setFilterTimeout = (delay = 1000) => {
@@ -264,7 +223,7 @@ const PatternFilterForm = (props) => {
       clearTimeout(filterTimeout.current);
       filterTimeout.current = null;
     }
-    updateSearchInUrl('');
+    updateSearchInUrl({});
     setFieldValue('minTablets', '');
     setFieldValue('maxTablets', '');
     setFieldValue('minColors', '');
@@ -277,7 +236,6 @@ const PatternFilterForm = (props) => {
     setFieldValue('filterPatternTypes', []);
     setFieldValue('searchTerm', '');
     dispatch(updateFilterRemove());
-    dispatch(changePage(0, history));
   };
 
   const handleChangeMaxTablets = (e) => {
@@ -304,17 +262,13 @@ const PatternFilterForm = (props) => {
   const handleChangeWillRepeat = (e) => {
     const { checked } = e.target;
 
-    setFieldValue('willRepeat', checked);
-    formik.handleSubmit();
-    //setFilterTimeout();
+    applyFilter('willRepeat', checked);
   };
 
   const handleChangeIsTwistNeutral = (e) => {
     const { checked } = e.target;
 
-    setFieldValue('isTwistNeutral', checked);
-    formik.handleSubmit();
-    //setFilterTimeout();
+    applyFilter('isTwistNeutral', checked);
   };
 
   // note firefox doesn't support the 'label' shorthand in option
@@ -333,7 +287,9 @@ const PatternFilterForm = (props) => {
             <label htmlFor='patternSearch'>Search:</label>
             <input
               aria-label='Search by name or tag'
-              className='form-control pattern-search-input'
+              className={`form-control pattern-search-input ${
+                formik.values.searchTerm.trim() ? 'filter-active' : ''
+              }`}
               id='patternSearch'
               name='searchTerm'
               onChange={handleChangeSearch}
@@ -346,7 +302,12 @@ const PatternFilterForm = (props) => {
         <Row className='pattern-filter-options-row'>
           <Col lg='12'>
             <div className='filter-checkbox'>
-              <label className='checkbox-label' htmlFor='isTwistNeutral'>
+              <label
+                className={`checkbox-label ${
+                  formik.values.isTwistNeutral ? 'filter-active' : ''
+                }`}
+                htmlFor='isTwistNeutral'
+              >
                 <input
                   checked={formik.values.isTwistNeutral}
                   id='isTwistNeutral'
@@ -365,7 +326,14 @@ const PatternFilterForm = (props) => {
         <Row>
           <Col lg='12'>
             <div className='filter-checkbox'>
-              <label className='checkbox-label' htmlFor='willRepeat'>
+              <label
+                className={`checkbox-label ${
+                  formik.values.isTwistNeutral || formik.values.willRepeat
+                    ? 'filter-active'
+                    : ''
+                }`}
+                htmlFor='willRepeat'
+              >
                 <input
                   checked={
                     formik.values.isTwistNeutral || formik.values.willRepeat
@@ -391,7 +359,11 @@ const PatternFilterForm = (props) => {
               <div className='pattern-filter-option-list'>
                 {ALLOWED_PATTERN_TYPES.map(({ displayName, name }) => (
                   <label
-                    className='pattern-filter-option'
+                    className={`pattern-filter-option ${
+                      formik.values.filterPatternTypes.includes(name)
+                        ? 'filter-active'
+                        : ''
+                    }`}
                     htmlFor={`filter-pattern-type-${name}`}
                     key={name}
                   >
@@ -416,7 +388,11 @@ const PatternFilterForm = (props) => {
               <div className='pattern-filter-option-list'>
                 {ALLOWED_HOLES.map((hole) => (
                   <label
-                    className='pattern-filter-option'
+                    className={`pattern-filter-option ${
+                      formik.values.filterHoles.includes(hole)
+                        ? 'filter-active'
+                        : ''
+                    }`}
                     htmlFor={`filter-holes-${hole}`}
                     key={hole}
                   >
@@ -441,6 +417,8 @@ const PatternFilterForm = (props) => {
               Minimum tablets
               <input
                 className={`form-control ${
+                  formik.values.minTablets !== '' ? 'filter-active' : ''
+                } ${
                   formik.touched.minTablets && formik.errors.minTablets
                     ? 'is-invalid'
                     : ''
@@ -466,6 +444,8 @@ const PatternFilterForm = (props) => {
               Maximum tablets
               <input
                 className={`form-control ${
+                  formik.values.maxTablets !== '' ? 'filter-active' : ''
+                } ${
                   formik.touched.maxTablets && formik.errors.maxTablets
                     ? 'is-invalid'
                     : ''
@@ -496,6 +476,8 @@ const PatternFilterForm = (props) => {
               Minimum colours
               <input
                 className={`form-control ${
+                  formik.values.minColors !== '' ? 'filter-active' : ''
+                } ${
                   formik.touched.minColors && formik.errors.minColors
                     ? 'is-invalid'
                     : ''
@@ -503,7 +485,7 @@ const PatternFilterForm = (props) => {
                 placeholder='Min'
                 id='minColors'
                 max={DEFAULT_PALETTE.length}
-                min='0'
+                min='1'
                 name='minColors'
                 type='number'
                 onChange={handleChangeMinColors}
@@ -521,6 +503,8 @@ const PatternFilterForm = (props) => {
               Maximum colours
               <input
                 className={`form-control ${
+                  formik.values.maxColors !== '' ? 'filter-active' : ''
+                } ${
                   formik.touched.maxColors && formik.errors.maxColors
                     ? 'is-invalid'
                     : ''
@@ -528,7 +512,7 @@ const PatternFilterForm = (props) => {
                 placeholder='Max'
                 id='maxColors'
                 max={DEFAULT_PALETTE.length}
-                min='0'
+                min='1'
                 name='maxColors'
                 type='number'
                 onChange={handleChangeMaxColors}
@@ -550,7 +534,9 @@ const PatternFilterForm = (props) => {
               <legend>Only show patterns with:</legend>
               <div className='pattern-filter-option-list'>
                 <label
-                  className='pattern-filter-option'
+                  className={`pattern-filter-option ${
+                    formik.values.filterHasMissedHole ? 'filter-active' : ''
+                  }`}
                   htmlFor='filter-has-missed-hole'
                 >
                   <input
@@ -562,7 +548,9 @@ const PatternFilterForm = (props) => {
                   Missed hole
                 </label>
                 <label
-                  className='pattern-filter-option'
+                  className={`pattern-filter-option ${
+                    formik.values.filterHasIdlePicks ? 'filter-active' : ''
+                  }`}
                   htmlFor='filter-has-idle-picks'
                 >
                   <input
@@ -612,6 +600,7 @@ PatternFilterForm.propTypes = {
   maxTablets: PropTypes.number,
   minColors: PropTypes.number,
   minTablets: PropTypes.number,
+  searchTerm: PropTypes.string.isRequired,
   willRepeat: PropTypes.bool,
 };
 
@@ -627,6 +616,7 @@ function mapStateToProps(state) {
     filterMinTablets,
     filterPatternTypes,
     filterWillRepeat,
+    patternSearchTerm,
   } = state.pattern;
 
   return {
@@ -639,6 +629,7 @@ function mapStateToProps(state) {
     minColors: filterMinColors,
     minTablets: filterMinTablets,
     filterPatternTypes,
+    searchTerm: patternSearchTerm,
     willRepeat: filterWillRepeat,
   };
 }

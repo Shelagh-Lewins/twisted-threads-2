@@ -76,7 +76,7 @@ const patternFilterTypeCheck = Match.Where((patternType) => {
 
 const patternFilterColorCountCheck = Match.Where((colorCount) => {
   check(colorCount, Match.Integer);
-  return colorCount >= 0 && colorCount <= DEFAULT_PALETTE.length;
+  return colorCount >= 1 && colorCount <= DEFAULT_PALETTE.length;
 });
 
 export const validRowsCheck = Match.Where((x) => {
@@ -151,6 +151,7 @@ export const updatePatternWithDerivedFields = async ({
   nextPattern,
   modifier,
   options,
+  snapshotFields,
 }) => {
   const derivedPattern = { ...currentPattern, ...nextPattern };
   const derivedFields = getPatternDerivedFields(derivedPattern);
@@ -161,19 +162,13 @@ export const updatePatternWithDerivedFields = async ({
       ...derivedFields,
     },
   };
-  const updatedCount = await Patterns.updateAsync(
-    { _id, ...getPatternDerivedSourceSelector(currentPattern) },
-    update,
-    options,
-  );
+  const selector = {
+    _id,
+    ...getPatternDerivedSourceSelector(currentPattern, snapshotFields),
+  };
+  const updatedCount = await Patterns.updateAsync(selector, update, options);
 
-  if (
-    updatedCount === 0 &&
-    !(await Patterns.findOneAsync({
-      _id,
-      ...getPatternDerivedSourceSelector(currentPattern),
-    }))
-  ) {
+  if (updatedCount === 0 && !(await Patterns.findOneAsync(selector))) {
     throw new Meteor.Error(
       'pattern-edit-conflict',
       'Unable to save the pattern because it changed during this edit. Please retry.',

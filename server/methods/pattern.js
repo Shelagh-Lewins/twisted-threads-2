@@ -661,7 +661,7 @@ Meteor.methods({
       update.$set.threadingNotes = threadingNotes;
     }
 
-    if (threadingNotes) {
+    if (weavingNotes) {
       update.$set.weavingNotes = weavingNotes;
     }
 

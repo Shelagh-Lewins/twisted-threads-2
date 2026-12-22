@@ -6,7 +6,6 @@ import {
   invalidatePatternCountRequest,
   setPatternCount,
 } from '../modules/pattern';
-import { logErrors } from '../modules/errors';
 import { getPatternCountQueryKey } from '../modules/patternCount';
 import { PatternCounts } from '../../modules/searchCollections';
 
@@ -18,10 +17,11 @@ class PatternCountObserver extends Component {
 
   componentDidUpdate(prevProps) {
     if (
-      getPatternCountQueryKey(prevProps) !==
-      getPatternCountQueryKey(this.props)
+      prevProps.countRetry !== this.props.countRetry ||
+      getPatternCountQueryKey(prevProps) !== getPatternCountQueryKey(this.props)
     ) {
       this.stopCurrentSubscription();
+      this.props.onCountError(null);
       this.activeRequestId = this.props.dispatch(
         invalidatePatternCountRequest(),
       );
@@ -94,11 +94,11 @@ class PatternCountObserver extends Component {
       {
         onError: (error) => {
           if (this.activeRequestId === requestId) {
-            this.props.dispatch(
-              logErrors({
-                'get pattern count': error.reason || error.message,
-              }),
+            this.stopCurrentSubscription();
+            this.activeRequestId = this.props.dispatch(
+              invalidatePatternCountRequest(),
             );
+            this.props.onCountError(error.reason || error.message);
           }
         },
       },
@@ -132,6 +132,8 @@ class PatternCountObserver extends Component {
 
 PatternCountObserver.propTypes = {
   dispatch: PropTypes.func.isRequired,
+  countRetry: PropTypes.number.isRequired,
+  onCountError: PropTypes.func.isRequired,
   filterHasIdlePicks: PropTypes.bool,
   filterHasMissedHole: PropTypes.bool,
   filterHoles: PropTypes.arrayOf(PropTypes.number),
@@ -158,7 +160,7 @@ function mapStateToProps(state) {
     filterMinTablets,
     filterPatternTypes,
     filterWillRepeat,
-    patternCountUserId,
+    patternSearchTerm,
   } = state.pattern;
 
   return {
@@ -172,7 +174,7 @@ function mapStateToProps(state) {
     filterMinTablets,
     filterPatternTypes,
     filterWillRepeat,
-    patternCountUserId,
+    searchTerm: patternSearchTerm,
   };
 }
 

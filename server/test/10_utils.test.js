@@ -916,6 +916,8 @@ describe('utils.js basic unit tests', () => {
     });
 
     it('rejects color-count filters outside the palette range', () => {
+      expect(() => utils.getPatternFilter({ filterMinColors: 0 })).to.throw();
+      expect(() => utils.getPatternFilter({ filterMaxColors: 0 })).to.throw();
       expect(() => utils.getPatternFilter({ filterMinColors: 17 })).to.throw();
     });
 
