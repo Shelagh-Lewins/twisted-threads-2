@@ -30,11 +30,9 @@ import {
   DEFAULT_DIRECTION,
   DEFAULT_NUMBER_OF_TURNS,
   DEFAULT_ORIENTATION,
-  DEFAULT_PALETTE,
   DOUBLE_FACED_FOREGROUND,
   DOUBLE_FACED_BACKGROUND,
   DOUBLE_FACED_THREADING,
-  MAX_TABLETS,
 } from '../../modules/parameters';
 import {
   changesPatternLayout,
@@ -46,10 +44,7 @@ import getColorsForRolesByTablet from '../../modules/getColorsForRolesByTablet';
 import patternAsText from './patternAsText';
 import newPatternFromFile from './newPatternFromFile';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
-import {
-  insertBorderRows,
-  removeBorderRows,
-} from '../../modules/borderRows';
+import { insertBorderRows, removeBorderRows } from '../../modules/borderRows';
 import filenamify from 'filenamify';
 import * as updeepModule from 'updeep';
 const {
@@ -827,6 +822,7 @@ export const hasPendingPatternEdits = (id) => pendingPatternEdits.has(id);
 export const isPatternEditBlocked = (state) =>
   state.pattern.blockedPatternEdits.includes(getPatternId(state));
 
+// Coordinate concurrent edits, reject stale chart changes, and resync after failures.
 function callPatternEdit(dispatch, getState, args, errorLabel) {
   const { _id, data } = args;
   let pending = pendingPatternEdits.get(_id);

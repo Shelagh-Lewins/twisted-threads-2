@@ -65,6 +65,11 @@ function toggleWeavingDirectionFromRow(weavingInstructions, row, tablet) {
   });
 }
 
+// Apply a dotted $set path immutably so derived fields use the updated pattern.
+/* “Dotted” means the path uses periods to separate nested keys. 
+For example, `patternDesign.weavingInstructions.2.0.numberOfTurns` refers to
+`pattern.patternDesign.weavingInstructions[2][0].numberOfTurns`
+—the `numberOfTurns` value at row 2, tablet 0. */
 function setNestedPatternValue(pattern, path, value) {
   const [key, ...remainingPath] = path.split('.');
   const clone = Array.isArray(pattern) ? [...pattern] : { ...pattern };

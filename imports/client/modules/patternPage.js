@@ -264,6 +264,12 @@ export function withPatternPageErrors(Component) {
   };
 }
 
+/* `subscribeToPatternPage` centralizes the subscription setup shared by
+the all/new/user pattern pages. It gives each distinct query a stable `pageField`,
+which the server adds to matching documents and the client uses to select only
+that page’s results. This matters because overlapping Meteor subscriptions can
+merge fields on the same Minimongo document, leaving results from the
+previous query visible temporarily. */
 export function subscribeToPatternPage(publication, args, props) {
   const { activePage } = props;
   const queryKey = JSON.stringify([publication, args]);

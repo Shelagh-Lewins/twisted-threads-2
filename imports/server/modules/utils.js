@@ -36,6 +36,11 @@ export const nonEmptyStringCheck = Match.Where((x) => {
   return x !== '';
 });
 
+/* `escapeRegExp` makes user-entered search text literal when it’s used
+to build a regular expression. For example, it escapes `+` in `A+B`
+so the search looks for the plus sign instead of treating it as a regex operator.
+This avoids accidental pattern matching and invalid regexes in pattern,
+username, and tag searches. */
 export const escapeRegExp = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
