@@ -7,6 +7,7 @@
 
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
 import { assert, expect } from 'chai';
+import sinon from 'sinon';
 import { Patterns } from '../../imports/modules/collection';
 import '../../imports/server/modules/publications';
 // import all the methods we'll need
@@ -23,6 +24,9 @@ import {
   createPattern,
   createBrokenTwillPattern,
 } from './testData';
+const {
+  getPatternDerivedFields,
+} = require('../../imports/modules/patternDerivedFields');
 
 if (Meteor.isServer) {
   describe('test edit method for patterns', function testEditMethod() {
@@ -148,6 +152,614 @@ if (Meteor.isServer) {
         assert.equal(updated.threading[0][0], 3);
       });
 
+      it('refreshes the count after threading and palette color changes', async () => {
+        const { patternId } = this;
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editThreadingCell',
+            holesToSet: [0],
+            tablet: 0,
+            colorIndex: 1,
+          },
+        });
+        let updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.threadColorCount, 2);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'paletteColor',
+            colorHexValue: '#fbe158',
+            colorIndex: 1,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.threadColorCount, 1);
+      });
+
+      it('requires three- or six-digit hex colours when updating the palette', async () => {
+        const _id = this.patternId;
+        const editPalette = (colorHexValue) =>
+          callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id,
+            data: { type: 'paletteColor', colorIndex: 0, colorHexValue },
+          });
+
+        await editPalette('#ABC');
+        await editPalette('#00aBcD');
+
+        for (const invalid of [
+          'red',
+          'transparent',
+          'rgb(1,2,3)',
+          'aabbcc',
+          '#ffff',
+          '#12345678',
+          '#ggg',
+        ]) {
+          await expect(editPalette(invalid)).to.be.rejectedWith(
+            'edit-pattern-palette-color-invalid',
+          );
+        }
+
+        const pattern = await Patterns.findOneAsync(_id);
+        assert.equal(pattern.palette[0], '#00aBcD');
+      });
+
+      it('recomputes an edit after a concurrent source change without duplicating it', async () => {
+        const { patternId } = this;
+        const pattern = await Patterns.findOneAsync({ _id: patternId });
+        const usedColorIndexes = new Set(pattern.threading.flat());
+        const usedColors = new Set(
+          [...usedColorIndexes].map((index) =>
+            pattern.palette[index]?.toLowerCase(),
+          ),
+        );
+        const newColorIndex = pattern.palette.findIndex(
+          (color, index) =>
+            !usedColorIndexes.has(index) &&
+            !usedColors.has(color.toLowerCase()),
+        );
+        assert.isAtLeast(newColorIndex, 0);
+        const initialNumberOfTablets = pattern.numberOfTablets;
+        const initialThreadColorCount = pattern.threadColorCount;
+        const concurrentDirection =
+          pattern.patternDesign.weavingInstructions[0][0].direction === 'F'
+            ? 'B'
+            : 'F';
+        const updateAsync = Patterns.updateAsync.bind(Patterns);
+        let concurrentEditApplied = false;
+        let successfulTabletCountWrites = 0;
+
+        const updateStub = sinon
+          .stub(Patterns, 'updateAsync')
+          .callsFake(async (selector, modifier, options) => {
+            if (
+              !concurrentEditApplied &&
+              Object.prototype.hasOwnProperty.call(
+                modifier.$set || {},
+                'hasIdlePicks',
+              )
+            ) {
+              concurrentEditApplied = true;
+              await updateAsync(
+                { _id: patternId },
+                {
+                  $set: {
+                    'patternDesign.weavingInstructions.0.0.direction':
+                      concurrentDirection,
+                  },
+                },
+                { bypassCollection2: true },
+              );
+            }
+
+            const result = await updateAsync(selector, modifier, options);
+            if (
+              modifier.$set?.numberOfTablets === initialNumberOfTablets + 1 &&
+              result > 0
+            ) {
+              successfulTabletCountWrites += 1;
+            }
+            return result;
+          });
+
+        try {
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: patternId,
+            data: {
+              type: 'addTablets',
+              colorIndex: newColorIndex,
+              insertNTablets: 1,
+              insertTabletsAt: initialNumberOfTablets,
+            },
+          });
+        } finally {
+          updateStub.restore();
+        }
+
+        assert.isTrue(concurrentEditApplied);
+        assert.equal(successfulTabletCountWrites, 1);
+        const updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(
+          updated.patternDesign.weavingInstructions[0][0].direction,
+          concurrentDirection,
+        );
+        assert.equal(updated.numberOfTablets, initialNumberOfTablets + 1);
+        assert.equal(updated.threadColorCount, initialThreadColorCount + 1);
+      });
+
+      it('rejects a row removal when another edit already removed that row', async () => {
+        const _id = this.patternId;
+        const original = await Patterns.findOneAsync(_id);
+        const write = Patterns.updateAsync.bind(Patterns);
+        const update = sinon
+          .stub(Patterns, 'updateAsync')
+          .callsFake(async (selector, modifier, options) => {
+            update.restore();
+            await write(_id, {
+              $set: {
+                numberOfRows: original.numberOfRows - 1,
+                'patternDesign.weavingInstructions':
+                  original.patternDesign.weavingInstructions.slice(0, -1),
+              },
+            });
+            return write(selector, modifier, options);
+          });
+
+        try {
+          await expect(
+            callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+              _id,
+              data: {
+                type: 'removeWeavingRows',
+                removeNRows: 1,
+                removeRowsAt: original.numberOfRows - 1,
+              },
+            }),
+          ).to.be.rejectedWith('pattern-edit-conflict');
+        } finally {
+          if (Patterns.updateAsync === update) update.restore();
+        }
+
+        const saved = await Patterns.findOneAsync(_id);
+        assert.equal(saved.numberOfRows, original.numberOfRows - 1);
+        assert.lengthOf(
+          saved.patternDesign.weavingInstructions,
+          saved.numberOfRows,
+        );
+      });
+
+      it('rejects a stale cell edit after rows are replaced and the dimensions match again', async () => {
+        const _id = this.patternId;
+        const edit = (data, layoutRevision) =>
+          callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id,
+            data,
+            layoutRevision,
+          });
+        const original = await Patterns.findOneAsync(_id);
+
+        await edit(
+          { type: 'removeWeavingRows', removeNRows: 1, removeRowsAt: 0 },
+          0,
+        );
+        await edit(
+          { type: 'addWeavingRows', insertNRows: 1, insertRowsAt: 0 },
+          1,
+        );
+        const saved = await Patterns.findOneAsync(_id);
+        assert.equal(saved.layoutRevision, 2);
+        assert.equal(saved.numberOfRows, original.numberOfRows);
+
+        await expect(
+          edit(
+            {
+              type: 'editWeavingCellNumberOfTurns',
+              row: 1,
+              tablet: 0,
+              numberOfTurns: 0,
+            },
+            0,
+          ),
+        ).to.be.rejectedWith('pattern-edit-conflict');
+        const unchanged = await Patterns.findOneAsync(_id);
+        assert.deepEqual(unchanged.patternDesign, saved.patternDesign);
+        assert.isFalse(unchanged.hasIdlePicks);
+      });
+
+      it('does not leak the empty freehand cell into later tablet additions', async () => {
+        const _id = this.patternId;
+        await Patterns.updateAsync(_id, {
+          $set: {
+            patternType: 'freehand',
+            patternDesign: {
+              freehandChart: Array.from({ length: 6 }, () =>
+                Array.from({ length: 8 }, () => ({
+                  direction: 'F',
+                  threadColor: 0,
+                  threadShape: 'forwardWarp',
+                })),
+              ),
+            },
+          },
+        });
+        const edit = (colorIndex, insertTabletsAt) =>
+          callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id,
+            data: {
+              type: 'addTablets',
+              colorIndex,
+              insertTabletsAt,
+              insertNTablets: 1,
+            },
+          });
+        await edit(-1, 8);
+        await edit(2, 9);
+        const saved = await Patterns.findOneAsync(_id);
+        assert.equal(
+          saved.patternDesign.freehandChart[0][8].threadShape,
+          'forwardEmpty',
+        );
+        assert.equal(
+          saved.patternDesign.freehandChart[0][9].threadShape,
+          'forwardWarp',
+        );
+        assert.equal(saved.patternDesign.freehandChart[0][9].threadColor, 2);
+      });
+
+      it('preserves concurrent metadata changes to a retained tablet', async () => {
+        const _id = this.patternId;
+        const initial = await Patterns.findOneAsync(_id);
+        await Patterns.updateAsync(_id, {
+          $set: { tabletGuides: Array(initial.numberOfTablets).fill(false) },
+        });
+        const write = Patterns.updateAsync.bind(Patterns);
+        const update = sinon
+          .stub(Patterns, 'updateAsync')
+          .callsFake(async (selector, modifier, options) => {
+            update.restore();
+            await write(_id, {
+              $set: {
+                'orientations.1': 'Z',
+                'includeInTwist.1': false,
+                'tabletGuides.1': true,
+              },
+            });
+            return write(selector, modifier, options);
+          });
+
+        try {
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id,
+            data: { type: 'removeTablet', tablet: 0 },
+          });
+        } finally {
+          if (Patterns.updateAsync === update) update.restore();
+        }
+
+        const saved = await Patterns.findOneAsync(_id);
+        assert.equal(saved.orientations[0], 'Z');
+        assert.isFalse(saved.includeInTwist[0]);
+        assert.isTrue(saved.tabletGuides[0]);
+      });
+
+      for (const withBorder of [false, true]) {
+        it(`preserves a concurrent idle pick when toggling a ${withBorder ? 'border' : 'main'} chart direction`, async () => {
+          const userId = this.currentUser._id;
+          const _id = withBorder
+            ? (await createBrokenTwillPattern({ createdBy: userId }))._id
+            : this.patternId;
+          const edit = (data) =>
+            callMethodWithUser(userId, 'pattern.edit', { _id, data });
+
+          if (withBorder) {
+            await edit({
+              type: 'addLeftBorderTablets',
+              colorIndex: 0,
+              insertNTablets: 1,
+              insertTabletsAt: 0,
+            });
+          }
+          const chartPath = withBorder
+            ? 'leftBorder.weavingInstructions'
+            : 'patternDesign.weavingInstructions';
+          const write = Patterns.updateAsync.bind(Patterns);
+          const update = sinon
+            .stub(Patterns, 'updateAsync')
+            .callsFake(async (selector, modifier, options) => {
+              update.restore();
+              await write(_id, {
+                $set: {
+                  [`${chartPath}.0.0.numberOfTurns`]: 0,
+                  hasIdlePicks: true,
+                },
+              });
+              return write(selector, modifier, options);
+            });
+
+          try {
+            await edit({
+              type: withBorder
+                ? 'editBorderWeavingCell'
+                : 'editWeavingCellDirection',
+              side: 'left',
+              row: 0,
+              tablet: 0,
+            });
+          } finally {
+            if (Patterns.updateAsync === update) update.restore();
+          }
+
+          const saved = await Patterns.findOneAsync(_id);
+          const { weavingInstructions } = withBorder
+            ? saved.leftBorder
+            : saved.patternDesign;
+          assert.deepEqual(weavingInstructions[0][0], {
+            direction: 'B',
+            numberOfTurns: 0,
+          });
+          assert.isTrue(saved.hasIdlePicks);
+        });
+      }
+
+      it('rejects a stale direction toggle when a later row has changed', async () => {
+        const _id = this.patternId;
+        const userId = this.currentUser._id;
+        const toggle = (row, expectedChartValues) =>
+          callMethodWithUser(userId, 'pattern.edit', {
+            _id,
+            data: { type: 'editWeavingCellDirection', row, tablet: 0 },
+            expectedChartValues,
+          });
+        const original = await Patterns.findOneAsync(_id);
+        const before = original.patternDesign.weavingInstructions.map(
+          (row) => row[0].direction,
+        );
+
+        await toggle(1, before.slice(1));
+        await expect(toggle(0, before)).to.be.rejectedWith(
+          'pattern-edit-conflict',
+        );
+
+        const updated = await Patterns.findOneAsync(_id);
+        assert.deepEqual(
+          updated.patternDesign.weavingInstructions.map(
+            (row) => row[0].direction,
+          ),
+          [
+            before[0],
+            ...before
+              .slice(1)
+              .map((direction) => (direction === 'F' ? 'B' : 'F')),
+          ],
+        );
+      });
+
+      it('accepts a consecutive direction toggle based on the previous optimistic values', async () => {
+        const _id = this.patternId;
+        const userId = this.currentUser._id;
+        const toggle = (expectedChartValues) =>
+          callMethodWithUser(userId, 'pattern.edit', {
+            _id,
+            data: { type: 'editWeavingCellDirection', row: 0, tablet: 0 },
+            expectedChartValues,
+          });
+        const original = await Patterns.findOneAsync(_id);
+        const before = original.patternDesign.weavingInstructions.map(
+          (row) => row[0].direction,
+        );
+        const after = before.map((direction) =>
+          direction === 'F' ? 'B' : 'F',
+        );
+
+        await toggle(before);
+        await toggle(after);
+
+        const saved = await Patterns.findOneAsync(_id);
+        assert.deepEqual(saved.patternDesign, original.patternDesign);
+      });
+
+      it('reports a conflict when the expected value is missing', async () => {
+        const _id = this.patternId;
+        const { numberOfRows } = await Patterns.findOneAsync(_id);
+
+        await expect(
+          callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id,
+            data: { type: 'editWeavingCellDirection', row: 0, tablet: 0 },
+            expectedChartValues: Array(numberOfRows).fill(null),
+          }),
+        ).to.be.rejectedWith('pattern-edit-conflict');
+      });
+
+      it('guards a single-row toggle against a change between the read and write', async () => {
+        const _id = this.patternId;
+        const { numberOfRows } = await Patterns.findOneAsync(_id);
+        await Patterns.updateAsync(_id, {
+          $set: {
+            patternType: 'allTogether',
+            'patternDesign.weavingInstructions': Array(numberOfRows).fill('F'),
+          },
+        });
+
+        const write = Patterns.updateAsync.bind(Patterns);
+        const field = 'patternDesign.weavingInstructions.0';
+        const update = sinon
+          .stub(Patterns, 'updateAsync')
+          .callsFake(async (selector, modifier) => {
+            update.restore();
+            await write(_id, { $set: { [field]: 'B' } });
+            return write(selector, modifier);
+          });
+
+        try {
+          await expect(
+            callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+              _id,
+              data: { type: 'editWeavingRowDirection', row: 0 },
+              expectedChartValues: ['F'],
+            }),
+          ).to.be.rejectedWith('pattern-edit-conflict');
+        } finally {
+          if (Patterns.updateAsync === update) update.restore();
+        }
+
+        const saved = await Patterns.findOneAsync(_id);
+        assert.equal(saved.patternDesign.weavingInstructions[0], 'B');
+      });
+
+      it('refreshes missed-hole and idle-pick flags after chart edits', async () => {
+        const { patternId } = this;
+
+        let updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasMissedHole, false);
+        assert.equal(updated.hasIdlePicks, false);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editThreadingCell',
+            holesToSet: [0],
+            tablet: 0,
+            colorIndex: -1,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasMissedHole, true);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 0,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, true);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 1,
+          },
+        });
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, false);
+      });
+
+      it('clears the idle-pick flag when removing its last main-chart row', async () => {
+        const { patternId } = this;
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 0,
+          },
+        });
+
+        let updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, true);
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'removeWeavingRows',
+            removeNRows: 1,
+            removeRowsAt: 0,
+          },
+        });
+
+        updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.hasIdlePicks, false);
+      });
+
+      it('removes the same final rows from an All Together chart and a stored border', async () => {
+        const _id = this.patternId;
+        await Patterns.updateAsync(_id, {
+          $set: {
+            patternType: 'allTogether',
+            'patternDesign.weavingInstructions': Array(6).fill('F'),
+            leftBorder: {
+              holes: 4,
+              includeInTwist: [true],
+              numberOfTablets: 1,
+              orientations: ['S'],
+              threading: [[0], [0], [0], [0]],
+              weavingInstructions: Array.from({ length: 6 }, (_, row) => [
+                { direction: 'F', numberOfTurns: row === 4 ? 0 : 1 },
+              ]),
+            },
+            hasIdlePicks: true,
+          },
+        });
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id,
+          data: {
+            type: 'removeWeavingRows',
+            removeNRows: 2,
+            removeRowsAt: 5,
+          },
+        });
+
+        const pattern = await Patterns.findOneAsync({ _id });
+        assert.equal(pattern.numberOfRows, 4);
+        assert.lengthOf(pattern.patternDesign.weavingInstructions, 4);
+        assert.lengthOf(pattern.leftBorder.weavingInstructions, 4);
+        assert.isFalse(pattern.hasIdlePicks);
+      });
+
+      it('updates derived fields atomically when removing a tablet', async () => {
+        const { patternId } = this;
+        const pattern = await Patterns.findOneAsync({ _id: patternId });
+        const initialNumberOfTablets = pattern.numberOfTablets;
+
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editWeavingCellNumberOfTurns',
+            row: 0,
+            tablet: 0,
+            numberOfTurns: 0,
+          },
+        });
+        await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'removeTablet',
+            tablet: 0,
+          },
+        });
+
+        const updated = await Patterns.findOneAsync({ _id: patternId });
+        assert.equal(updated.numberOfTablets, initialNumberOfTablets - 1);
+        assert.equal(updated.hasIdlePicks, false);
+        assert.isTrue(
+          updated.patternDesign.weavingInstructions.every(
+            (row) => row.length === initialNumberOfTablets - 1,
+          ),
+        );
+        assert.deepEqual(
+          {
+            threadColorCount: updated.threadColorCount,
+            hasIdlePicks: updated.hasIdlePicks,
+            hasMissedHole: updated.hasMissedHole,
+          },
+          getPatternDerivedFields(updated),
+        );
+      });
+
       it('replaceColorInThreading updates main pattern threading', async () => {
         const { patternId } = this;
 
@@ -208,6 +820,36 @@ if (Meteor.isServer) {
           assert.equal(updated.leftBorder.orientations.length, 2);
         });
 
+        it('refreshes the count when border tablets are added and removed', async () => {
+          const { brokenTwillPatternId } = this;
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'addLeftBorderTablets',
+              colorIndex: 0,
+              insertNTablets: 1,
+              insertTabletsAt: 0,
+            },
+          });
+          let updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.threadColorCount, 2);
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'removeLeftBorderTablet',
+              tablet: 0,
+            },
+          });
+          updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.threadColorCount, 1);
+        });
+
         it('can extend an existing left border', async () => {
           const { brokenTwillPatternId } = this;
 
@@ -253,6 +895,37 @@ if (Meteor.isServer) {
               },
             }),
           ).to.be.rejectedWith('add-border-tablets-invalid-pattern-type');
+        });
+
+        it('rejects a border removal outside the remaining tablets', async () => {
+          const _id = this.brokenTwillPatternId;
+          const edit = (data) =>
+            callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+              _id,
+              data,
+            });
+
+          await edit({
+            type: 'addLeftBorderTablets',
+            insertTabletsAt: 0,
+            insertNTablets: 1,
+            colorIndex: 0,
+          });
+          await expect(
+            edit({ type: 'removeLeftBorderTablet', tablet: 1 }),
+          ).to.be.rejectedWith('remove-border-tablet-invalid-tablet');
+          await expect(
+            edit({
+              type: 'addLeftBorderTablets',
+              insertTabletsAt: 0,
+              insertNTablets: -1,
+              colorIndex: 0,
+            }),
+          ).to.be.rejectedWith('add-border-tablets-invalid-position');
+          assert.equal(
+            (await Patterns.findOneAsync(_id)).leftBorder.numberOfTablets,
+            1,
+          );
         });
 
         it('can remove the only border tablet, clearing the border', async () => {
@@ -529,6 +1202,22 @@ if (Meteor.isServer) {
           assert.equal(updated.tabletGuides[0], true);
         });
 
+        it('keeps both guides when the first guide toggles overlap', async () => {
+          const _id = this.brokenTwillPatternId;
+          await Patterns.updateAsync(_id, { $unset: { tabletGuides: 1 } });
+          const toggle = (tablet) =>
+            callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+              _id,
+              data: { type: 'tabletGuides', tablet, tabletGuide: true },
+            });
+
+          await Promise.all([toggle(0), toggle(1)]);
+
+          const { tabletGuides } = await Patterns.findOneAsync(_id);
+          assert.equal(tabletGuides[0], true);
+          assert.equal(tabletGuides[1], true);
+        });
+
         it('addWeavingRows also updates border weavingInstructions', async () => {
           const { brokenTwillPatternId } = this;
 
@@ -599,6 +1288,49 @@ if (Meteor.isServer) {
           assert.equal(updated.leftBorder.weavingInstructions.length, 4);
           // Each row should still have one entry per border tablet
           assert.equal(updated.leftBorder.weavingInstructions[0].length, 2);
+        });
+
+        it('clears the idle-pick flag when removing its last border row', async () => {
+          const { brokenTwillPatternId } = this;
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'addLeftBorderTablets',
+              colorIndex: 0,
+              insertNTablets: 1,
+              insertTabletsAt: 0,
+            },
+          });
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'editBorderWeavingCellTurns',
+              side: 'left',
+              row: 0,
+              tablet: 0,
+              numberOfTurns: 0,
+            },
+          });
+
+          let updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.hasIdlePicks, true);
+
+          await callMethodWithUser(this.currentUser._id, 'pattern.edit', {
+            _id: brokenTwillPatternId,
+            data: {
+              type: 'removeWeavingRows',
+              removeNRows: 2,
+              removeRowsAt: 0,
+            },
+          });
+
+          updated = await Patterns.findOneAsync({
+            _id: brokenTwillPatternId,
+          });
+          assert.equal(updated.hasIdlePicks, false);
         });
 
         it('replaceColorInThreading also updates left and right border threading', async () => {

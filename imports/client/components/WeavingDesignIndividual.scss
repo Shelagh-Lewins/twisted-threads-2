@@ -9,14 +9,25 @@
     float: none;
   }
 
-  .border-weaving {
-    min-width: 170px; // leave room for edit button
+  // border charts only need to be as wide as their tablets, like the threading charts
+  .border-weaving .content {
+    min-width: 0;
+  }
+
+  // the gap provides the spacing, matching the threading charts
+  > .weaving-design-double-faced,
+  > .weaving-design-twill {
+    padding-right: 0;
   }
 }
 
 .weaving {
   clear: both;
   float: left;
+
+  .controls button {
+    white-space: nowrap;
+  }
 
   &.editing {
     .content {

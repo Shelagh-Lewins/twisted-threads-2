@@ -21,6 +21,7 @@ import {
   getHoles,
   getIsEditing,
   getIsLoading,
+  isPatternEditBlocked,
   getLeftBorder,
   getNumberOfRows,
   getNumberOfRowsForChart,
@@ -32,6 +33,7 @@ import {
   getTotalTurnsByTabletSelector,
   savePatternData,
   setUpdatePreviewWhileEditing,
+  clearPaletteRepairReport,
 } from '../modules/pattern';
 import { clearAllEditModes } from '../modules/editingUtils';
 import {
@@ -40,6 +42,7 @@ import {
 } from '../modules/patternImages';
 import AppContext from '../modules/appContext';
 import { getNumberOfRepeats } from '../modules/weavingUtils';
+import ErrorBoundary from '../components/ErrorBoundary';
 import PageWrapper from '../components/PageWrapper';
 import Loading from '../components/Loading';
 import WeavingDesignIndividual from '../components/WeavingDesignIndividual';
@@ -86,6 +89,7 @@ class Pattern extends PureComponent {
       showBackOfBand: false,
       showImageUploader: false,
       showStartPosition: true,
+      showSavingStatus: false,
     };
 
     this.idRef = React.createRef();
@@ -117,15 +121,55 @@ class Pattern extends PureComponent {
     document.body.classList.add(bodyClass);
     dispatch(setUpdatePreviewWhileEditing(true));
     clearAllEditModes(dispatch);
+    if (this.props.isSavingEdit) {
+      this.scheduleSavingStatus();
+    }
+  }
+
+  getSnapshotBeforeUpdate(prevProps) {
+    // The saving overlay makes the content inert, which drops keyboard focus.
+    // Remember the focused element before the DOM changes so it can be restored.
+    const { isSavingEdit } = this.props;
+    if (!prevProps.isSavingEdit && isSavingEdit) {
+      this.focusBeforeSave = document.activeElement;
+    }
+    return null;
   }
 
   componentDidUpdate(prevProps) {
     // it is not good practice to use this.setState inside componentDidUpdate
     // so be very careful to ensure that setState can only run once!
-    const { dispatch, isEditing, patternIsTwistNeutral, patternWillRepeat } =
-      this.props;
+    const {
+      dispatch,
+      isEditing,
+      isSavingEdit,
+      patternIsTwistNeutral,
+      patternWillRepeat,
+    } = this.props;
     const { gotUser, recentPatternId } = this.state;
     const { isLoadingUser, pattern, patternId } = this.context;
+
+    if (prevProps.isSavingEdit && !isSavingEdit) {
+      clearTimeout(this.savingStatusTimer);
+      this.savingStatusTimer = null;
+      if (this.state.showSavingStatus) {
+        this.setState({ showSavingStatus: false });
+      }
+
+      const element = this.focusBeforeSave;
+      this.focusBeforeSave = null;
+      if (
+        element?.isConnected &&
+        element !== document.body &&
+        document.activeElement === document.body
+      ) {
+        element.focus({ preventScroll: true });
+      }
+    }
+
+    if (!prevProps.isSavingEdit && isSavingEdit) {
+      this.scheduleSavingStatus();
+    }
 
     // wait for user details to load
     if (!gotUser && !isLoadingUser && patternId) {
@@ -211,8 +255,16 @@ class Pattern extends PureComponent {
   }
 
   componentWillUnmount() {
+    clearTimeout(this.savingStatusTimer);
     document.body.classList.remove(bodyClass);
   }
+
+  scheduleSavingStatus = () => {
+    this.savingStatusTimer = setTimeout(() => {
+      this.savingStatusTimer = null;
+      this.setState({ showSavingStatus: true });
+    }, 200);
+  };
 
   onChangeIsPublic = () => {
     const { canPublish, dispatch } = this.props;
@@ -265,7 +317,7 @@ class Pattern extends PureComponent {
     const patternImageId = event.target.value;
     event.stopPropagation();
 
-    const response = confirm('Do you want to delete this image?'); // eslint-disable-line no-restricted-globals
+    const response = confirm('Do you want to delete this image?');
 
     if (response === true) {
       dispatch(removePatternImage(patternImageId));
@@ -603,6 +655,7 @@ class Pattern extends PureComponent {
 
   renderWeavingInstructions() {
     const { colorBooks, pattern } = this.context;
+    const { showSavingStatus } = this.state;
     const {
       dispatch,
       leftBorderNumberOfTablets,
@@ -661,6 +714,7 @@ class Pattern extends PureComponent {
                 numberOfRows={numberOfRows}
                 numberOfTablets={numberOfTablets}
                 pattern={pattern}
+                showSavingStatus={showSavingStatus}
                 ref={this.childWeaving}
                 tabletOffset={leftBorderNumberOfTablets}
               />
@@ -693,6 +747,7 @@ class Pattern extends PureComponent {
                 numberOfRows={numberOfRows}
                 numberOfTablets={numberOfTablets}
                 pattern={pattern}
+                showSavingStatus={showSavingStatus}
                 ref={this.childWeaving}
                 tabletOffset={leftBorderNumberOfTablets}
               />
@@ -1079,9 +1134,11 @@ class Pattern extends PureComponent {
   }
 
   render() {
-    const { dispatch, errors, isLoading, tab } = this.props;
+    const { dispatch, errors, isLoading, isSavingEdit, paletteRepairs, tab } =
+      this.props;
 
-    const { showCopyIDSuccess, showCopyUrlSuccess } = this.state;
+    const { showCopyIDSuccess, showCopyUrlSuccess, showSavingStatus } =
+      this.state;
 
     const { colorBooks, createdByUser, patternImages, pattern } = this.context;
 
@@ -1125,12 +1182,28 @@ class Pattern extends PureComponent {
             {this.renderHeader({ pattern })}
             {links}
             {tabs}
-            {this.renderTabContent({
-              colorBooks,
-              createdByUser,
-              pattern,
-              patternImages,
-            })}
+            <div>
+              {showSavingStatus && (
+                <span
+                  className='pattern-saving-status-announcer'
+                  role='status'
+                  aria-live='polite'
+                >
+                  Saving pattern changes…
+                </span>
+              )}
+              <div
+                aria-busy={isSavingEdit}
+                inert={isSavingEdit ? '' : undefined}
+              >
+                {this.renderTabContent({
+                  colorBooks,
+                  createdByUser,
+                  pattern,
+                  patternImages,
+                })}
+              </div>
+            </div>
           </>
         );
       } else {
@@ -1144,17 +1217,33 @@ class Pattern extends PureComponent {
     }
 
     let message = null;
-    const onClick = this.onCloseFlashMessage;
+    let onClick = this.onCloseFlashMessage;
     let type = null;
+
+    if (paletteRepairs.length > 0) {
+      const repairs = paletteRepairs
+        .map(
+          ({ index, originalValue, replacement }) =>
+            `palette index ${index}: ${originalValue} -> ${replacement}`,
+        )
+        .join('; ');
+      const colourLabel =
+        paletteRepairs.length === 1 ? 'colour was' : 'colours were';
+      message = `${paletteRepairs.length} invalid palette ${colourLabel} replaced with black for this view. Saved pattern unchanged: ${repairs}.`;
+      type = 'warning';
+      onClick = this.onClosePaletteRepairMessage;
+    }
 
     if (showCopyIDSuccess) {
       message = 'Pattern ID copied to clipboard';
       type = 'success';
+      onClick = this.onCloseFlashMessage;
     }
 
     if (showCopyUrlSuccess) {
       message = 'Pattern URL copied to clipboard';
       type = 'success';
+      onClick = this.onCloseFlashMessage;
     }
 
     return (
@@ -1165,10 +1254,15 @@ class Pattern extends PureComponent {
         onClick={onClick}
         type={type}
       >
-        {content}
+        <ErrorBoundary>{content}</ErrorBoundary>
       </PageWrapper>
     );
   }
+
+  onClosePaletteRepairMessage = () => {
+    const { dispatch } = this.props;
+    dispatch(clearPaletteRepairReport());
+  };
 }
 
 Pattern.contextType = AppContext;
@@ -1184,9 +1278,17 @@ Pattern.propTypes = {
   isEditingThreading: PropTypes.bool.isRequired,
   isEditingWeaving: PropTypes.bool.isRequired,
   isLoading: PropTypes.bool.isRequired,
+  isSavingEdit: PropTypes.bool.isRequired,
   numberOfRows: PropTypes.number.isRequired,
   numberOfRowsForChart: PropTypes.number.isRequired,
   numberOfTablets: PropTypes.number.isRequired,
+  paletteRepairs: PropTypes.arrayOf(
+    PropTypes.shape({
+      index: PropTypes.number.isRequired,
+      originalValue: PropTypes.string.isRequired,
+      replacement: PropTypes.string.isRequired,
+    }),
+  ).isRequired,
   patternDesign: PropTypes.objectOf(PropTypes.any).isRequired,
   patternIsTwistNeutral: PropTypes.bool,
   patternWillRepeat: PropTypes.bool,
@@ -1221,11 +1323,13 @@ function mapStateToProps(state, ownProps) {
     isEditingLeftBorderThreading: getIsEditingLeftBorderThreading(state),
     isEditingRightBorderThreading: getIsEditingRightBorderThreading(state),
     isLoading: getIsLoading(state),
+    isSavingEdit: isPatternEditBlocked(state),
     isEditingThreading,
     isEditingWeaving,
     numberOfRows: getNumberOfRows(state),
     numberOfRowsForChart: getNumberOfRowsForChart(state),
     numberOfTablets: getNumberOfTablets(state),
+    paletteRepairs: state.pattern.paletteRepairs,
     patternDesign: getPatternDesign(state),
     patternIsTwistNeutral,
     patternWillRepeat,

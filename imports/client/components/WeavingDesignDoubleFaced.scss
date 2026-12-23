@@ -154,15 +154,21 @@
     }
   }
 
+  // Chart cells are 33px wide (32px plus a border) and the first has a left border,
+  // so labels must match or they drift out of line and the last column loses its number.
   .tablet-labels {
-    margin-left: 32px;
+    margin-left: 33px;
     overflow-x: auto;
     white-space: nowrap;
+
+    .cell {
+      width: 33px;
+    }
 
     span {
       display: inline-block;
       height: 32px;
-      width: 32px;
+      width: 33px;
     }
   }
 

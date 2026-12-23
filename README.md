@@ -1,13 +1,17 @@
 # Twisted Threads 2
 
-An app for tablet weaving built using Meteor 2.9 with React and Redux. It is the replacement for Twisted Threads.
+An app for tablet weaving built using Meteor 3.3.2, React, and Redux. It is the
+replacement for Twisted Threads.
+
+See [the architecture guide](docs/architecture.md) for the current code
+structure, data flow, and starting points for search and filtering.
 
 This is built on top of the
 [Meteor/React/Redux/Auth demo app](https://github.com/Shelagh-Lewins/meteor-react-redux-auth).
 
 # Quick start
 
-Install Meteor 2.9.
+Install Meteor 3.3.2.
 
 In a terminal window, cd into your Meteor directory. Then run the following:
 
@@ -31,13 +35,17 @@ Required environment variables for S3 uploads (using AWS SDK):
 - `AWS_BUCKET`
 - (optional) `AWSRegion`
 
-1. Copy and rename the file `.env.template` to `.env`
-2. Enter your mail and any other credentials in `.env`. NEVER commit `.env` to GitHub.
-3. Start the app by executing the script `run_meteor.js`
+1. If you do not already have a local `.env-test`, copy `.env.template` to `.env-test`.
+2. Enter your mail and any other credentials in `.env-test`. NEVER commit `.env-test` to GitHub.
+3. Start the app by executing `./run_meteor.sh`.
 
-Note: The application creates search-related MongoDB indexes automatically at server startup. If the database user does not have privileges to create indexes, the index creation will fail and an error will be logged on startup; ensure the DB user has index creation privileges in environments where automatic creation is desired.
+Note: The application creates MongoDB indexes at server startup. If the
+database user does not have privileges to create indexes, creation will fail
+and an error will be logged; ensure the DB user has index-creation privileges
+in environments where automatic creation is desired.
 
-The script will first load the environment variables from .env and then run Meteor. This avoids using settings.json and better simulates a production environment.
+The helper scripts source `.env-test` before running Meteor. The file is
+gitignored; do not add credentials to tracked files.
 
 # Tests
 

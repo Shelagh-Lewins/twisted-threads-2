@@ -1,5 +1,12 @@
 const sinon = require('sinon');
 import { Roles } from 'meteor/roles';
+import { Patterns } from '../../imports/modules/collection';
+import {
+  getPatternLayoutRevision,
+  usesPatternLayout,
+} from '../../imports/modules/patternLayout';
+
+import { getChartToggleValues } from '../../imports/modules/patternChartToggle';
 
 // Default user data
 const defaultUserData = {
@@ -103,6 +110,21 @@ export async function callMethodWithUser(userId, methodName, ...args) {
     setUserId: () => {},
     unblock: () => {},
   };
+
+  // Model an editor that has loaded the current chart unless a case supplies
+  // an older revision explicitly.
+  const [request] = args;
+  if (methodName === 'pattern.edit' && usesPatternLayout(request.data.type)) {
+    const pattern = await Patterns.findOneAsync(request._id);
+    args[0] = {
+      ...request,
+      layoutRevision:
+        request.layoutRevision ?? getPatternLayoutRevision(pattern || {}),
+      expectedChartValues:
+        request.expectedChartValues ??
+        getChartToggleValues(pattern || {}, request.data),
+    };
+  }
 
   // Call the method with the proper context
   return await methodHandler.apply(context, args);

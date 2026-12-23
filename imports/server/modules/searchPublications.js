@@ -10,6 +10,7 @@ import {
   PatternPreviews,
   PatternImages,
 } from '/imports/modules/collection';
+import { escapeRegExp, getPatternSearchFilter } from './utils';
 import {
   getPatternPermissionQuery,
   getSetPermissionQuery,
@@ -18,9 +19,51 @@ import {
 } from '/imports/modules/permissionQueries';
 import { NUMBER_OF_THUMBNAILS_IN_SET } from '../../modules/parameters';
 
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+const hasSameIndexKey = (existingKey, requestedKey) => {
+  const existingEntries = Object.entries(existingKey);
+  const requestedEntries = Object.entries(requestedKey);
+
+  return (
+    existingEntries.length === requestedEntries.length &&
+    requestedEntries.every(
+      ([field, direction], index) =>
+        existingEntries[index][0] === field &&
+        existingEntries[index][1] === direction,
+    )
+  );
+};
+
+export const createIndexIfEquivalentExists = async (
+  collection,
+  key,
+  options = {},
+) => {
+  try {
+    return await collection.createIndex(key, options);
+  } catch (error) {
+    if (!error || error.code !== 85) {
+      throw error;
+    }
+
+    const indexes = await collection.listIndexes().toArray();
+    const equivalentIndex = indexes.find(
+      (index) =>
+        hasSameIndexKey(index.key, key) &&
+        !index.unique &&
+        !index.sparse &&
+        index.expireAfterSeconds === undefined &&
+        !index.partialFilterExpression &&
+        !index.collation &&
+        !index.hidden,
+    );
+
+    if (!equivalentIndex) {
+      throw error;
+    }
+
+    return equivalentIndex.name;
+  }
+};
 
 Meteor.startup(async () => {
   try {
@@ -40,125 +83,186 @@ Meteor.startup(async () => {
 
     // create single-field btree indexes for fields that previously used `index: 1` in SimpleSchema
     // Patterns
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { createdAt: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { createdBy: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { isPublic: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { modifiedAt: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { numberOfTablets: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
+      { threadColorCount: 1 },
+      { background: true },
+    );
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
+      { hasMissedHole: 1 },
+      { background: true },
+    );
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
+      { hasIdlePicks: 1 },
+      { background: true },
+    );
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { sets: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { tags: 1 },
       { background: true },
     );
 
     // Compound indexes for common Patterns query patterns
     // These optimize queries that filter by isPublic + numberOfTablets and sort by nameSort or createdAt
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { isPublic: 1, numberOfTablets: 1, nameSort: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { isPublic: 1, numberOfTablets: 1, createdAt: -1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { isPublic: 1, isTwistNeutral: 1, numberOfTablets: 1, nameSort: 1 },
       { background: true },
     );
-    await Patterns.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
       { isPublic: 1, isTwistNeutral: 1, numberOfTablets: 1, createdAt: -1 },
       { background: true },
     );
 
+    // Keep the public listing sort ahead of the tablet range so MongoDB can
+    // stop scanning once it has a page. The _id field breaks sort ties.
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
+      { isPublic: 1, nameSort: 1, _id: 1, numberOfTablets: 1 },
+      { name: 'public_pattern_name_page', background: true },
+    );
+    await createIndexIfEquivalentExists(
+      Patterns.rawCollection(),
+      { isPublic: 1, createdAt: -1, _id: 1, numberOfTablets: 1 },
+      { name: 'public_pattern_date_page', background: true },
+    );
+
     // ColorBooks
-    await ColorBooks.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      ColorBooks.rawCollection(),
       { createdAt: 1 },
       { name: 'c2_createdAt', background: true },
     );
-    await ColorBooks.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      ColorBooks.rawCollection(),
       { createdBy: 1 },
       { name: 'c2_createdBy', background: true },
     );
-    await ColorBooks.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      ColorBooks.rawCollection(),
       { isPublic: 1 },
       { name: 'c2_isPublic', background: true },
     );
-    await ColorBooks.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      ColorBooks.rawCollection(),
       { nameSort: 1 },
       { name: 'c2_nameSort', background: true },
     );
 
     // FAQ
-    await FAQ.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      FAQ.rawCollection(),
       { question: 1 },
       { background: true },
     );
 
     // ActionsLog
-    await ActionsLog.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      ActionsLog.rawCollection(),
       { userId: 1 },
       { background: true },
     );
 
     // PatternPreviews
-    await PatternPreviews.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      PatternPreviews.rawCollection(),
       { patternId: 1 },
       { background: true },
     );
 
     // Sets
-    await Sets.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Sets.rawCollection(),
       { createdAt: 1 },
       { background: true },
     );
-    await Sets.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Sets.rawCollection(),
       { createdBy: 1 },
       { background: true },
     );
-    await Sets.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Sets.rawCollection(),
       { nameSort: 1 },
       { background: true },
     );
-    await Sets.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      Sets.rawCollection(),
       { publicPatternsCount: 1 },
       { background: true },
     );
-    await Sets.rawCollection().createIndex({ tags: 1 }, { background: true });
+    await createIndexIfEquivalentExists(
+      Sets.rawCollection(),
+      { tags: 1 },
+      { background: true },
+    );
 
     // PatternImages
-    await PatternImages.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      PatternImages.rawCollection(),
       { createdAt: 1 },
       { background: true },
     );
-    await PatternImages.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      PatternImages.rawCollection(),
       { createdBy: 1 },
       { background: true },
     );
-    await PatternImages.rawCollection().createIndex(
+    await createIndexIfEquivalentExists(
+      PatternImages.rawCollection(),
       { patternId: 1 },
       { background: true },
     );
 
     // Tags
-    await Tags.rawCollection().createIndex({ name: 1 }, { background: true });
+    await createIndexIfEquivalentExists(
+      Tags.rawCollection(),
+      { name: 1 },
+      { background: true },
+    );
     console.info('Search indexes created (or already existed).');
   } catch (err) {
     console.error(
@@ -182,24 +286,10 @@ Meteor.publish('search.patterns', async function (searchTerm, limit = 20) {
   }
 
   const permission = getPatternPermissionQuery(this.userId);
-
-  const regex = new RegExp(escapeRegExp(trimmed), 'i');
-  const matchingTags = await Tags.find({
-    name: { $regex: regex },
-  }).fetchAsync();
-  const matchingTagNames = matchingTags.map((t) => t.name);
-
-  const searchConditions = [
-    { name: { $regex: regex } },
-    { nameSort: { $regex: regex } },
-  ];
-
-  if (matchingTagNames.length) {
-    searchConditions.push({ tags: { $in: matchingTagNames } });
-  }
+  const patternSearchFilter = getPatternSearchFilter(trimmed);
 
   const selector = {
-    $and: [permission, { $or: searchConditions }],
+    $and: [permission, patternSearchFilter],
   };
 
   const fields = {

@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import {
   getPatternId,
   getThreadCounts,
+  getThreadColorSummary,
   getTotalThreads,
   replaceColorInThreading,
 } from '../modules/pattern';
@@ -19,6 +20,7 @@ function ThreadCounts(props) {
     colorBooks,
     dispatch,
     palette,
+    threadColorSummary,
     threadCounts,
     totalThreads,
   } = props;
@@ -109,11 +111,13 @@ function ThreadCounts(props) {
     </div>
   );
 
-  const renderColorCount = (colorValue, count, threadColorIndex) => (
-    <Wrapper count={count} key={`thread-count-${threadColorIndex}`}>
+  const renderColorCount = (colorValue, count, threadColorIndex, key) => (
+    <Wrapper count={count} key={`thread-count-${key}`}>
       <div
         className={`thread-count color${isEditing ? ' clickable' : ''}${
-          selectedColorIndex === threadColorIndex ? ' selected-for-remap' : ''
+          isEditing && selectedColorIndex === threadColorIndex
+            ? ' selected-for-remap'
+            : ''
         }`}
         style={{ backgroundColor: colorValue }}
         onClick={
@@ -146,20 +150,43 @@ function ThreadCounts(props) {
   );
 
   const renderColors = () => {
-    const indexesInUse = Object.keys(threadCounts)
-      .map((key) => parseInt(key, 10))
-      .sort((a, b) => threadCounts[b] - threadCounts[a]);
+    const colorRows = isEditing
+      ? Object.keys(threadCounts)
+          .map((index) => Number(index))
+          .filter((index) => Number.isInteger(index) && index >= 0)
+          .map((threadColorIndex) => ({
+            colorValue: palette[threadColorIndex],
+            count: threadCounts[threadColorIndex],
+            key: `palette-${threadColorIndex}`,
+            threadColorIndex,
+          }))
+      : threadColorSummary.map(({ hex, threadCount }) => ({
+          colorValue: hex,
+          count: threadCount,
+          key: `hex-${hex}`,
+          threadColorIndex: null,
+        }));
 
-    return indexesInUse.map((threadColorIndex) => {
-      if (threadColorIndex === -1) {
-        return renderEmptyHoleCount(threadCounts['-1']);
-      }
-      return renderColorCount(
-        palette[threadColorIndex],
-        threadCounts[threadColorIndex],
-        threadColorIndex,
+    if (threadCounts['-1'] !== undefined) {
+      colorRows.push({
+        count: threadCounts['-1'],
+        isEmptyHole: true,
+        key: 'empty-hole',
+      });
+    }
+
+    return colorRows
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+      .map((row) =>
+        row.isEmptyHole
+          ? renderEmptyHoleCount(row.count)
+          : renderColorCount(
+              row.colorValue,
+              row.count,
+              row.threadColorIndex,
+              row.key,
+            ),
       );
-    });
   };
 
   return (
@@ -182,6 +209,7 @@ function ThreadCounts(props) {
       </div>
       <div>
         <p>Total number of threads: {totalThreads}</p>
+        <p>Number of colours: {threadColorSummary.length}</p>
       </div>
     </div>
   );
@@ -192,6 +220,7 @@ function mapStateToProps(state) {
     _id: getPatternId(state),
     palette: state.pattern.palette,
     threadCounts: getThreadCounts(state),
+    threadColorSummary: getThreadColorSummary(state),
     totalThreads: getTotalThreads(state),
   };
 }
@@ -210,6 +239,12 @@ ThreadCounts.propTypes = {
   colorBooks: PropTypes.arrayOf(PropTypes.any),
   dispatch: PropTypes.func,
   palette: PropTypes.arrayOf(PropTypes.string),
+  threadColorSummary: PropTypes.arrayOf(
+    PropTypes.shape({
+      hex: PropTypes.string.isRequired,
+      threadCount: PropTypes.number.isRequired,
+    }),
+  ).isRequired,
   threadCounts: PropTypes.objectOf(PropTypes.any).isRequired,
   totalThreads: PropTypes.number.isRequired,
 };

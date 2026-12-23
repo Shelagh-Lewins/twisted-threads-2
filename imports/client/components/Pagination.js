@@ -12,7 +12,8 @@ function Pagination({
 	return (
 		<div className="paginate">
 			<ReactPaginate
-				initialPage={initialPage || 0}
+				initialPage={forcePage === undefined ? initialPage : undefined}
+				disableInitialCallback
 				previousLabel="previous"
 				nextLabel="next"
 				breakLabel="..."

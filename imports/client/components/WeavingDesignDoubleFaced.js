@@ -157,6 +157,7 @@ class WeavingDesignDoubleFaced extends PureComponent {
 
   renderControls() {
     const { isEditing } = this.state;
+    const { showSavingStatus } = this.props;
 
     return (
       <div className='controls'>
@@ -168,6 +169,11 @@ class WeavingDesignDoubleFaced extends PureComponent {
           <Button color='primary' onClick={this.toggleEditWeaving}>
             Edit main pattern
           </Button>
+        )}
+        {showSavingStatus && (
+          <span aria-hidden='true' className='pattern-saving-status'>
+            Saving pattern changes…
+          </span>
         )}
       </div>
     );
@@ -347,10 +353,12 @@ WeavingDesignDoubleFaced.propTypes = {
   numberOfTablets: PropTypes.number.isRequired,
   pattern: PropTypes.objectOf(PropTypes.any).isRequired,
   patternDesign: PropTypes.objectOf(PropTypes.any).isRequired, // updated in state
+  showSavingStatus: PropTypes.bool,
   tabletOffset: PropTypes.number,
 };
 
 WeavingDesignDoubleFaced.defaultProps = {
+  showSavingStatus: false,
   tabletOffset: 0,
 };
 

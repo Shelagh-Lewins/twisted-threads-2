@@ -1,5 +1,5 @@
+import { publishPatternCount } from './patternCount';
 import { check } from 'meteor/check';
-import { Roles } from 'meteor/roles';
 import {
   ColorBooks,
   FAQ,
@@ -10,12 +10,12 @@ import {
   Tags,
 } from '../../modules/collection';
 import {
-  // ITEMS_PER_PAGE,
+  ALLOWED_ITEMS_PER_PAGE,
   ITEMS_PER_PREVIEW_LIST,
   USER_FIELDS,
 } from '../../modules/parameters';
 import {
-  getPatternFilter,
+  getPatternQuery,
   nonEmptyStringCheck,
   positiveIntegerCheck,
 } from './utils';
@@ -27,7 +27,6 @@ import {
 } from '../../modules/permissionQueries';
 // arrow functions lose "this" context
 /* eslint-disable func-names */
-/* eslint-disable prefer-arrow-callback */
 
 // don't allow users to edit their profile
 // https://docs.meteor.com/api/accounts.html
@@ -108,6 +107,7 @@ const patternFields = {
   ...{
     holeHandedness: 1,
     includeInTwist: 1,
+    layoutRevision: 1,
     leftBorder: 1,
     orientations: 1,
     palette: 1,
@@ -122,45 +122,148 @@ const patternFields = {
   },
 };
 
+async function publishPatternPage(publication, cursor, fields) {
+  let observer;
+  let stopped = false;
+  publication.onStop(() => {
+    stopped = true;
+    observer?.stop();
+  });
+
+  observer = await cursor.observeChangesAsync({
+    added(id, pattern) {
+      if (!stopped)
+        publication.added('patterns', id, { ...pattern, ...fields });
+    },
+    changed(id, changes) {
+      if (!stopped) publication.changed('patterns', id, changes);
+    },
+    removed(id) {
+      if (!stopped) publication.removed('patterns', id);
+    },
+  });
+
+  if (stopped) {
+    observer.stop();
+    return;
+  }
+
+  publication.ready();
+}
+
+const maxPatternPageSize = Math.max(...ALLOWED_ITEMS_PER_PAGE);
+const patternPageLimitCheck = Match.Where((limit) => {
+  check(limit, Match.Integer);
+  return limit > 0 && limit <= maxPatternPageSize;
+});
+
+const patternPageFieldCheck = Match.Where((value) => {
+  check(value, String);
+  return /^patternPage_[0-9a-f]{24}$/.test(value);
+});
+
 // ////////////////////////////////
 // All patterns
 Meteor.publish(
   'patterns',
-  function ({
+  async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
+    pageField,
     skip = 0,
     limit,
   }) {
-    // this needs to return the same number of patterns as the getPatternCount method, for pagination
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
-    check(limit, positiveIntegerCheck);
+    check(searchTerm, Match.Maybe(String));
+    check(limit, patternPageLimitCheck);
     check(skip, positiveIntegerCheck);
+    check(pageField, Match.Maybe(patternPageFieldCheck));
 
-    return Patterns.find(
-      {
-        $and: [
-          getPatternFilter({
-            filterIsTwistNeutral,
-            filterMaxTablets,
-            filterMinTablets,
-            filterWillRepeat,
-          }),
-          getPatternPermissionQuery(this.userId),
-        ],
-      },
-      {
-        fields: patternsFields,
-        sort: { nameSort: 1 },
-        skip,
-        limit,
-      },
-    );
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
+    });
+
+    const cursor = Patterns.find(selector, {
+      fields: patternsFields,
+      sort: { nameSort: 1, _id: 1 },
+      skip,
+      limit,
+    });
+    return pageField
+      ? publishPatternPage(this, cursor, { [pageField]: true })
+      : cursor;
+  },
+);
+
+Meteor.publish(
+  'patternCount',
+  async function ({
+    countId,
+    filterHasIdlePicks,
+    filterHasMissedHole,
+    filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
+    filterMaxTablets,
+    filterMinColors,
+    filterMinTablets,
+    filterPatternTypes,
+    filterWillRepeat,
+    searchTerm,
+    userId,
+  }) {
+    check(countId, nonEmptyStringCheck);
+    check(userId, Match.Maybe(String));
+
+    if (userId && !(await Meteor.users.findOneAsync({ _id: userId }))) {
+      throw new Meteor.Error(
+        'get-pattern-count-user-not-found',
+        'Unable to get pattern count because the specified user did not exist',
+      );
+    }
+
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
+    });
+
+    return publishPatternCount(this, countId, selector);
   },
 );
 
@@ -231,43 +334,58 @@ Meteor.publish('myPatternsPreview', function () {
 // returns all patterns, but sorted by creation date
 Meteor.publish(
   'newPatterns',
-  function ({
+  async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
+    pageField,
     skip = 0,
     limit,
   }) {
-    // this needs to return the same number of patterns as the getPatternCount method, for pagination
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
-    check(limit, positiveIntegerCheck);
+    check(searchTerm, Match.Maybe(String));
+    check(limit, patternPageLimitCheck);
     check(skip, positiveIntegerCheck);
+    check(pageField, Match.Maybe(patternPageFieldCheck));
 
-    const patternsToPublish = Patterns.find(
-      {
-        $and: [
-          getPatternFilter({
-            filterIsTwistNeutral,
-            filterMaxTablets,
-            filterMinTablets,
-            filterWillRepeat,
-          }),
-          getPatternPermissionQuery(this.userId),
-        ],
-      },
-      {
-        fields: patternsFields,
-        sort: { createdAt: -1 },
-        skip,
-        limit,
-      },
-    );
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
+    });
 
-    return patternsToPublish;
+    const cursor = Patterns.find(selector, {
+      fields: patternsFields,
+      sort: { createdAt: -1, _id: 1 },
+      skip,
+      limit,
+    });
+
+    return pageField
+      ? publishPatternPage(this, cursor, { [pageField]: true })
+      : cursor;
   },
 );
 
@@ -288,55 +406,63 @@ Meteor.publish('newPatternsPreview', function () {
 // patterns cretaed by a user
 Meteor.publish(
   'userPatterns',
-  function ({
+  async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
+    pageField,
     skip = 0,
     limit,
     userId,
   }) {
-    // this needs to return the same number of patterns as the getPatternCount method, for pagination
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
-    check(limit, positiveIntegerCheck);
+    check(searchTerm, Match.Maybe(String));
+    check(limit, patternPageLimitCheck);
     check(skip, positiveIntegerCheck);
+    check(pageField, Match.Maybe(patternPageFieldCheck));
     check(userId, nonEmptyStringCheck);
 
-    const self = this;
-
-    const myCursor = Patterns.find(
-      {
-        $and: [
-          getPatternFilter({
-            filterIsTwistNeutral,
-            filterMaxTablets,
-            filterMinTablets,
-            filterWillRepeat,
-          }),
-          { createdBy: userId },
-          getPatternPermissionQuery(this.userId),
-        ],
-      },
-      {
-        fields: patternsFields,
-        sort: { nameSort: 1 },
-        skip,
-        limit,
-      },
-    );
-
-    // this is a hack to differentiate paginated list data from (for example) patterns loaded as part of Set data. Stopping the patternsById subscription does not remove the patterns from Minimongo and I can't work out why, so the client needs a way to filter data for pages.
-    myCursor.forEach((pattern) => {
-      // eslint-disable-next-line no-param-reassign
-      pattern.pagesData = true;
-      self.added('patterns', pattern._id, pattern);
+    const selector = await getPatternQuery({
+      viewerId: this.userId,
+      userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
+      filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
+      filterMaxTablets,
+      filterMinColors,
+      filterMinTablets,
+      filterPatternTypes,
+      filterWillRepeat,
+      searchTerm,
     });
 
-    self.ready();
+    const cursor = Patterns.find(selector, {
+      fields: patternsFields,
+      sort: { nameSort: 1, _id: 1 },
+      skip,
+      limit,
+    });
+
+    return publishPatternPage(
+      this,
+      cursor,
+      pageField ? { [pageField]: true } : { pagesData: true },
+    );
   },
 );
 
@@ -378,7 +504,6 @@ Meteor.publish('patternPreviews', async function ({ patternIds }) {
   }).fetchAsync();
 
   previews.forEach((PatternPreview) => {
-    // eslint-disable-line no-param-reassign
     PatternPreview.rootAddress = `https://${process.env.AWS_BUCKET}.s3.amazonaws.com`; // allows us to switch environments for test
     self.added('patternPreviews', PatternPreview._id, PatternPreview);
   });

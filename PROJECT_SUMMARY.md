@@ -1,5 +1,9 @@
 # Twisted Threads 2 - Project Summary
 
+> Historical snapshot: some details below no longer match the application.
+> Use [the current architecture guide](docs/architecture.md) for technology,
+> structure, data flow, search, and development commands.
+
 **Last Updated:** December 19, 2025
 
 ## Overview
