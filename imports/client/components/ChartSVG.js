@@ -45,13 +45,17 @@ export default function ChartSVG(props) {
 	} else {
 		const result = getThread({
 			direction,
-			EMPTY_HOLE_COLOR,
+			emptyHoleColor: EMPTY_HOLE_COLOR,
 			holes,
 			netTurns,
 			orientation,
 			palette,
 			threadingForTablet,
 		});
+
+		if (!result) {
+			return null;
+		}
 
 		colorIndex = result.colorIndex;
 		holeToShow = result.holeToShow;

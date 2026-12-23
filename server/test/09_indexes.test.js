@@ -18,10 +18,40 @@ import {
   defaultPatternPreviewData,
   defaultPatternImageData,
 } from './testData';
+import { createIndexIfEquivalentExists } from '../../imports/server/modules/searchPublications';
 
 if (Meteor.isServer) {
   describe('database indexes', function () {
     this.timeout(10000);
+
+    it('does not treat a zero-second TTL index as equivalent to a regular index', async function () {
+      const conflict = Object.assign(new Error('Index options conflict'), {
+        code: 85,
+      });
+      const collection = {
+        createIndex: async () => {
+          throw conflict;
+        },
+        listIndexes: () => ({
+          toArray: async () => [
+            {
+              name: 'createdAt_ttl',
+              key: { createdAt: 1 },
+              expireAfterSeconds: 0,
+            },
+          ],
+        }),
+      };
+
+      let thrownError;
+      try {
+        await createIndexIfEquivalentExists(collection, { createdAt: 1 });
+      } catch (error) {
+        thrownError = error;
+      }
+
+      assert.strictEqual(thrownError, conflict);
+    });
 
     it('should include expected btree indexes for key collections', async function () {
       // Wait for MongoDB to build indexes (Meteor 3 async index creation)
@@ -37,6 +67,19 @@ if (Meteor.isServer) {
       const previewsInfo =
         await PatternPreviews.rawCollection().indexInformation();
       const imagesInfo = await PatternImages.rawCollection().indexInformation();
+
+      assert.deepEqual(patternsInfo.public_pattern_name_page, [
+        ['isPublic', 1],
+        ['nameSort', 1],
+        ['_id', 1],
+        ['numberOfTablets', 1],
+      ]);
+      assert.deepEqual(patternsInfo.public_pattern_date_page, [
+        ['isPublic', 1],
+        ['createdAt', -1],
+        ['_id', 1],
+        ['numberOfTablets', 1],
+      ]);
 
       // check keys exist by index name containing the field name
       const hasIndex = (info, fieldName) =>
@@ -61,14 +104,36 @@ if (Meteor.isServer) {
         hasIndex(patternsInfo, 'tags') || hasIndex(patternsInfo, 'tags_'),
         'Patterns should have tags index',
       );
+      assert.isTrue(
+        hasIndex(patternsInfo, 'threadColorCount'),
+        'Patterns should have threadColorCount index',
+      );
+      assert.isTrue(
+        hasIndex(patternsInfo, 'hasMissedHole'),
+        'Patterns should have hasMissedHole index',
+      );
+      assert.isTrue(
+        hasIndex(patternsInfo, 'hasIdlePicks'),
+        'Patterns should have hasIdlePicks index',
+      );
 
       // Verify critical compound indexes for query performance
       assert.isTrue(
-        hasCompoundIndex(patternsInfo, 'isPublic', 'numberOfTablets', 'nameSort'),
+        hasCompoundIndex(
+          patternsInfo,
+          'isPublic',
+          'numberOfTablets',
+          'nameSort',
+        ),
         'Patterns should have isPublic+numberOfTablets+nameSort compound index',
       );
       assert.isTrue(
-        hasCompoundIndex(patternsInfo, 'isPublic', 'numberOfTablets', 'createdAt'),
+        hasCompoundIndex(
+          patternsInfo,
+          'isPublic',
+          'numberOfTablets',
+          'createdAt',
+        ),
         'Patterns should have isPublic+numberOfTablets+createdAt compound index',
       );
       assert.isTrue(

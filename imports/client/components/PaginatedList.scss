@@ -4,11 +4,16 @@
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-evenly;
-	margin-left: 0;
-	margin-right: 0;
-	padding: 8px;
+	margin-left: 12px;
+	margin-right: 12px;
+	padding: 8px 0;
 
 	.empty {
+		width: 100%;
+	}
+
+	.result-count {
+		margin-bottom: 8px;
 		width: 100%;
 	}
 

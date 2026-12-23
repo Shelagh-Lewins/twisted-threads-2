@@ -1,17 +1,19 @@
+import {
+  getPatternPageQuery,
+  subscribeToPatternPage,
+  withPatternPageErrors,
+} from '../modules/patternPage';
 // detail of a single user
 
 import React, { PureComponent } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Col, Container, Row } from 'reactstrap';
+import { Alert, Button, Col, Container, Row, Spinner } from 'reactstrap';
 import { connect } from 'react-redux';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import store from '../modules/store';
-import {
-  getIsLoading,
-  setIsLoading,
-  updatePatternCountUserId,
-} from '../modules/pattern';
+import { getIsLoading, setIsLoading } from '../modules/pattern';
+import { isPatternCountCurrent } from '../modules/patternCount';
 import {
   addColorBook,
   copyColorBook,
@@ -40,6 +42,8 @@ import MainMenu from '../components/MainMenu';
 import PatternFilterForm from '../forms/PatternFilterForm';
 import PaginatedList from '../components/PaginatedList';
 import PatternList from '../components/PatternList';
+import PatternCountObserver from '../components/PatternCountObserver';
+import PatternFilterStateSync from '../components/PatternFilterStateSync';
 import PageWrapper from '../components/PageWrapper';
 import ColorBookSummary from '../components/ColorBookSummary';
 import AddColorBookForm from '../forms/AddColorBookForm';
@@ -53,15 +57,12 @@ import getUserpicStyle from '../modules/getUserpicStyle';
 import './User.scss';
 import './MainTabs.scss';
 import '../components/Userpic.scss';
-import queryString from 'query-string';
 
 const bodyClass = 'user';
 
 class User extends PureComponent {
   constructor(props) {
     super(props);
-
-    const { _id, dispatch } = props;
 
     this.state = {
       gotUser: false,
@@ -87,8 +88,6 @@ class User extends PureComponent {
     });
 
     this.patternsRef = React.createRef();
-
-    dispatch(updatePatternCountUserId(_id));
   }
 
   componentDidMount() {
@@ -107,7 +106,7 @@ class User extends PureComponent {
     }
 
     if (gotUser && _id !== prevProps._id) {
-      dispatch(updatePatternCountUserId(_id));
+      dispatch(setIsLoading(true));
     }
 
     // automatically select a new color book
@@ -120,9 +119,7 @@ class User extends PureComponent {
   }
 
   componentWillUnmount() {
-    const { dispatch } = this.props;
     document.body.classList.remove(bodyClass);
-    dispatch(updatePatternCountUserId());
   }
 
   onChangeColorBookIsPublic = ({ _id, isPublic }) => {
@@ -296,9 +293,18 @@ class User extends PureComponent {
 
   renderPatternsList() {
     const {
+      _id,
       currentPageNumber,
       dispatch,
       history,
+      invalidPage,
+      pageError,
+      countError,
+      countRetry,
+      onCountError,
+      retryPatternPage,
+      isPatternsLoading,
+      patternCountIsReady,
       patterns,
       patternPreviews,
       patternCount,
@@ -309,23 +315,57 @@ class User extends PureComponent {
 
     return (
       <>
+        <PatternFilterStateSync />
+        <PatternCountObserver
+          patternCountUserId={_id}
+          countRetry={countRetry}
+          onCountError={onCountError}
+        />
         {!showAddPatternForm && (
           <>
             <PatternFilterForm />
             <PaginatedList
               currentPageNumber={currentPageNumber}
               dispatch={dispatch}
-              handlePaginationUpdate={() => {}}
               history={history}
               itemCount={patternCount}
+              invalidPage={invalidPage}
+              itemCountReady={patternCountIsReady && !countError}
+              useForcePage
+              resultCountLabel='pattern'
             >
-              <PatternList
-                dispatch={dispatch}
-                patternPreviews={patternPreviews}
-                patterns={patterns}
-                tags={tags}
-                users={[user]}
-              />
+              {!pageError && countError && (
+                <Alert color='danger'>
+                  Unable to count patterns. {countError}{' '}
+                  <Button color='link' onClick={retryPatternPage}>
+                    Try again
+                  </Button>
+                </Alert>
+              )}
+              {pageError ? (
+                <Alert color='danger'>
+                  Unable to load patterns. {pageError}{' '}
+                  <Button color='link' onClick={retryPatternPage}>
+                    Try again
+                  </Button>
+                </Alert>
+              ) : isPatternsLoading ? (
+                <div
+                  aria-label='Loading patterns'
+                  className='d-flex justify-content-center py-5'
+                  role='status'
+                >
+                  <Spinner color='secondary' />
+                </div>
+              ) : (
+                <PatternList
+                  dispatch={dispatch}
+                  patternPreviews={patternPreviews}
+                  patterns={patterns}
+                  tags={tags}
+                  users={[user]}
+                />
+              )}
             </PaginatedList>
           </>
         )}
@@ -422,9 +462,7 @@ class User extends PureComponent {
             </Row>
           </Container>
         )}
-        <Container className='pattern-list-holder'>
-          {this.renderPatternsList()}
-        </Container>
+        <div className='pattern-list-holder'>{this.renderPatternsList()}</div>
       </>
     );
   }
@@ -579,19 +617,34 @@ User.propTypes = {
   dispatch: PropTypes.func.isRequired,
   errors: PropTypes.objectOf(PropTypes.any).isRequired,
   // eslint doesn't realise the filters are used in Tracker
+  filterHasIdlePicks: PropTypes.bool,
+  filterHasMissedHole: PropTypes.bool,
   filterIsTwistNeutral: PropTypes.bool,
+  filterHoles: PropTypes.arrayOf(PropTypes.number),
+  filterMaxColors: PropTypes.number,
   filterMaxTablets: PropTypes.number,
+  filterMinColors: PropTypes.number,
   filterMinTablets: PropTypes.number,
+  filterPatternTypes: PropTypes.arrayOf(PropTypes.string),
   filterWillRepeat: PropTypes.bool,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   isAuthenticated: PropTypes.bool.isRequired,
   isLoading: PropTypes.bool.isRequired,
+  isPatternsLoading: PropTypes.bool.isRequired,
   isVerified: PropTypes.bool.isRequired,
+  invalidPage: PropTypes.bool,
+  pageError: PropTypes.string,
+  countError: PropTypes.string,
+  countRetry: PropTypes.number.isRequired,
+  onCountError: PropTypes.func.isRequired,
+  retryPatternPage: PropTypes.func.isRequired,
   itemsPerPage: PropTypes.number.isRequired,
   patternCount: PropTypes.number.isRequired,
+  patternCountIsReady: PropTypes.bool.isRequired,
   patternPreviews: PropTypes.arrayOf(PropTypes.any).isRequired,
   patterns: PropTypes.arrayOf(PropTypes.any).isRequired,
   patternsInSets: PropTypes.arrayOf(PropTypes.any).isRequired,
+  searchTerm: PropTypes.string.isRequired,
   sets: PropTypes.arrayOf(PropTypes.any).isRequired,
   tab: PropTypes.string.isRequired,
   tags: PropTypes.arrayOf(PropTypes.any).isRequired,
@@ -602,18 +655,19 @@ User.propTypes = {
 function mapStateToProps(state, ownProps) {
   const { itemsPerPage } = state.page;
   // find page number as URL query parameter, if present, in the form '/?page=1'
-  let currentPageNumber = 1;
-  const parsed = queryString.parse(ownProps.location.search);
-  const page = parseInt(parsed.page, 10);
-
-  if (!Number.isNaN(page) && page > 0) {
-    currentPageNumber = page;
-  }
+  const pageQuery = getPatternPageQuery(ownProps.location.search, itemsPerPage);
+  const { patternSearchTerm: searchTerm } = state.pattern;
 
   const {
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
   } = state.pattern;
 
@@ -622,18 +676,29 @@ function mapStateToProps(state, ownProps) {
     colorBookAdded: state.colorBook.colorBookAdded,
     canCreateColorBook: getCanCreateColorBook(state),
     canCreatePattern: getCanCreatePattern(state),
-    currentPageNumber, // read the url parameter to find the currentPage
+    ...pageQuery,
     errors: state.errors,
+    searchTerm,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
     isAuthenticated: getIsAuthenticated(state),
     isLoading: state.pattern.isLoading,
     isVerified: getIsVerified(state),
     itemsPerPage,
-    pageSkip: (currentPageNumber - 1) * itemsPerPage,
     patternCount: state.pattern.patternCount,
+    patternCountIsReady: isPatternCountCurrent(state.pattern, {
+      ...state.pattern,
+      patternCountUserId: ownProps.match.params.id,
+      searchTerm,
+    }),
     tab: ownProps.match.params.tab || 'profile', // read the url parameter to choose the tab
   };
 }
@@ -642,12 +707,19 @@ const Tracker = withTracker((props) => {
   const {
     _id,
     dispatch,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
     itemsPerPage,
     pageSkip,
+    searchTerm,
     tab,
   } = props;
   const state = store.getState();
@@ -658,6 +730,7 @@ const Tracker = withTracker((props) => {
   Meteor.subscribe('tags');
 
   let handle;
+  let pageError;
   let patterns = [];
   let sets = [];
   let patternsInSetsIds = [];
@@ -665,6 +738,8 @@ const Tracker = withTracker((props) => {
 
   switch (tab) {
     case 'sets':
+      handle = Meteor.subscribe('setsForUser', _id);
+
       // patterns contained in this user's visible sets
       sets = Sets.find(
         { createdBy: _id },
@@ -682,58 +757,54 @@ const Tracker = withTracker((props) => {
         ),
       );
 
+      const patternsHandle = Meteor.subscribe(
+        'patternsById',
+        patternsInSetsIds,
+      );
+
       patternsInSets = Patterns.find(
         { _id: { $in: patternsInSetsIds } },
         { sort: { nameSort: 1 } },
       ).fetch();
 
-      let secondaryHandles;
-      handle = Meteor.subscribe('setsForUser', _id, {
-        onReady: () => {
-          Meteor.subscribe('patternsById', patternsInSetsIds, {
-            onReady: () => {
-              secondaryHandles = secondaryPatternSubscriptions(patternsInSets);
-            },
-          });
-        },
-      });
-
-      // Store the handles for readiness check below
-      handle.secondaryHandles = secondaryHandles;
+      const secondaryHandles = secondaryPatternSubscriptions(patternsInSets);
+      handle.secondaryHandles = {
+        ready: () => patternsHandle.ready() && secondaryHandles.ready(),
+      };
       break;
 
-    case 'patterns':
-      // stopping the 'sets' pattern subscription does not remove those patterns from minimongo - I can't work out why not; the pattern previews are removed, but not the patterns. So pagesData is a hack to differentiate the 'Patterns' tab paginated data from the 'Sets' tab pattern names and preview.
-
-      // patterns created by user
+    case 'patterns': {
+      const pageArgs = {
+        filterHasIdlePicks,
+        filterHasMissedHole,
+        filterIsTwistNeutral,
+        filterHoles,
+        filterMaxColors,
+        filterMaxTablets,
+        filterMinColors,
+        filterMinTablets,
+        filterPatternTypes,
+        filterWillRepeat,
+        searchTerm,
+        limit: itemsPerPage,
+        skip: pageSkip,
+        userId: _id,
+      };
+      const page = subscribeToPatternPage('userPatterns', pageArgs, props);
+      const { pageField, callbacks } = page;
+      handle = page.handle;
+      pageError = page.error;
       patterns = Patterns.find(
-        { createdBy: _id, pagesData: true },
+        { [pageField]: true },
         {
-          sort: { nameSort: 1 },
-          limit: itemsPerPage,
+          sort: { nameSort: 1, _id: 1 },
         },
       ).fetch();
-
-      handle = Meteor.subscribe(
-        'userPatterns',
-        {
-          filterIsTwistNeutral,
-          filterMaxTablets,
-          filterMinTablets,
-          filterWillRepeat,
-          limit: itemsPerPage,
-          skip: pageSkip,
-          userId: _id,
-        },
-        {
-          onReady: () => {
-            const patternIds = patterns.map((pattern) => pattern._id);
-
-            Meteor.subscribe('patternPreviews', { patternIds }, _id);
-          },
-        },
-      );
+      handle.secondaryHandles = pageError
+        ? undefined
+        : secondaryPatternSubscriptions(patterns, callbacks);
       break;
+    }
 
     default:
       break;
@@ -750,7 +821,7 @@ const Tracker = withTracker((props) => {
       setTimeout(() => {
         dispatch(setIsLoading(false));
       }, 1);
-    } else if (!isLoading && !handle.ready()) {
+    } else if (!isLoading && !handle.ready() && tab !== 'patterns') {
       setTimeout(() => {
         dispatch(setIsLoading(true));
       }, 1);
@@ -769,6 +840,12 @@ const Tracker = withTracker((props) => {
         sort: { nameSort: 1 },
       },
     ).fetch(),
+    isPatternsLoading:
+      tab === 'patterns' &&
+      !!handle &&
+      !pageError &&
+      (!handle.ready() || !handle.secondaryHandles.ready()),
+    pageError,
     patterns,
     patternsInSets,
     patternPreviews: PatternPreviews.find().fetch(),
@@ -778,4 +855,4 @@ const Tracker = withTracker((props) => {
   };
 })(User);
 
-export default connect(mapStateToProps)(Tracker);
+export default connect(mapStateToProps)(withPatternPageErrors(Tracker));

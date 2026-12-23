@@ -30,6 +30,16 @@ const PatternsSchema = new SimpleSchema({
     label: 'Hole handedness',
     optional: true,
   },
+  hasIdlePicks: {
+    type: Boolean,
+    label: 'Pattern contains idle picks',
+    optional: true,
+  },
+  hasMissedHole: {
+    type: Boolean,
+    label: 'Pattern contains a missed hole',
+    optional: true,
+  },
   holes: {
     type: SimpleSchema.Integer,
     label: 'Number of holes',
@@ -52,6 +62,11 @@ const PatternsSchema = new SimpleSchema({
   isTwistNeutral: {
     type: Boolean,
     label: 'Pattern is twist neutral',
+    optional: true,
+  },
+  layoutRevision: {
+    type: SimpleSchema.Integer,
+    min: 0,
     optional: true,
   },
   modifiedAt: {
@@ -152,6 +167,12 @@ const PatternsSchema = new SimpleSchema({
   'threading.$.$': {
     type: SimpleSchema.Integer,
     label: 'Threading cell',
+  },
+  threadColorCount: {
+    type: SimpleSchema.Integer,
+    label: 'Number of distinct thread colours',
+    min: 0,
+    optional: true,
   },
   threadingNotes: {
     type: String,

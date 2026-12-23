@@ -9,6 +9,7 @@ import {
   Patterns,
   PatternPreviews,
   Sets,
+  Tags,
 } from '../../imports/modules/collection';
 import '../../imports/server/modules/publications';
 // import all the methods we'll need
@@ -18,7 +19,12 @@ import '../methods/patternPreview';
 import '../methods/set';
 import '../methods/tags';
 import { ROLE_LIMITS } from '../../imports/modules/parameters';
-import { stubUser, unwrapUser, callMethodWithUser } from './mockUser';
+import {
+  createUser,
+  stubUser,
+  unwrapUser,
+  callMethodWithUser,
+} from './mockUser';
 import {
   addPatternDataIndividual,
   createPattern,
@@ -84,6 +90,18 @@ if (Meteor.isServer) {
             addPatternDataIndividual,
           ),
         ).to.be.rejectedWith('add-pattern-not-registered');
+      });
+
+      it('stores the initial thread color count', async () => {
+        const currentUser = await stubUser();
+        const patternId = await callMethodWithUser(
+          currentUser._id,
+          'pattern.add',
+          addPatternDataIndividual,
+        );
+        const pattern = await Patterns.findOneAsync({ _id: patternId });
+
+        assert.equal(pattern.threadColorCount, 1);
       });
 
       it('can create the correct number of patterns if not verified', async () => {
@@ -336,6 +354,108 @@ if (Meteor.isServer) {
           publicOtherPatternNames.length;
         assert.equal(result, expectedNumber);
       });
+      it('applies the text search to visible and user-scoped counts', async () => {
+        const currentUser = await stubUser();
+        const otherUser = await createUser({
+          username: 'other-user',
+          nameSort: 'other-user',
+          emails: [{ address: 'other-user@here.com', verified: true }],
+        });
+        await Tags.insertAsync({ name: 'twill' });
+
+        await createPattern({
+          name: 'Twill draft',
+          createdBy: currentUser._id,
+          tags: ['twill'],
+        });
+        await createPattern({
+          name: 'Twill public',
+          createdBy: otherUser._id,
+          isPublic: true,
+          holes: 2,
+          patternType: 'allTogether',
+          tags: ['twill'],
+        });
+        await createPattern({
+          name: 'Twill private',
+          createdBy: otherUser._id,
+          tags: ['twill'],
+        });
+
+        const visibleCount = await callMethodWithUser(
+          currentUser._id,
+          'pattern.getPatternCount',
+          {
+            filterHoles: [4],
+            filterPatternTypes: ['individual'],
+            searchTerm: 'TWILL',
+          },
+        );
+        const userCount = await callMethodWithUser(
+          currentUser._id,
+          'pattern.getPatternCount',
+          {
+            filterHoles: [4],
+            filterPatternTypes: ['individual'],
+            searchTerm: 'twill',
+            userId: currentUser._id,
+          },
+        );
+
+        assert.equal(visibleCount, 1);
+        assert.equal(userCount, 1);
+      });
+      it('applies the thread color count range to counts', async () => {
+        const currentUser = await stubUser();
+        await createPattern({
+          name: 'One color',
+          createdBy: currentUser._id,
+          threadColorCount: 1,
+        });
+        await createPattern({
+          name: 'Two colors',
+          createdBy: currentUser._id,
+          threadColorCount: 2,
+        });
+
+        const count = await callMethodWithUser(
+          currentUser._id,
+          'pattern.getPatternCount',
+          {
+            filterMinColors: 2,
+            filterMaxColors: 2,
+          },
+        );
+
+        assert.equal(count, 1);
+      });
+      it('applies missed-hole and idle-pick filters to counts', async () => {
+        const currentUser = await stubUser();
+        await createPattern({
+          name: 'Idle pattern',
+          createdBy: currentUser._id,
+          hasIdlePicks: true,
+        });
+        await createPattern({
+          name: 'Missed-hole pattern',
+          createdBy: currentUser._id,
+          hasMissedHole: true,
+        });
+
+        const idleCount = await callMethodWithUser(
+          currentUser._id,
+          'pattern.getPatternCount',
+          { filterHasIdlePicks: true },
+        );
+        const missedHoleCount = await callMethodWithUser(
+          currentUser._id,
+          'pattern.getPatternCount',
+          { filterHasMissedHole: true },
+        );
+
+        assert.equal(idleCount, 1);
+        assert.equal(missedHoleCount, 1);
+      });
     });
 
     describe('pattern.copy method', () => {
@@ -396,6 +516,7 @@ if (Meteor.isServer) {
         assert.equal(newPattern.createdBy, currentUser._id);
         assert.include(newPattern.name, publicPattern.name);
         assert.include(newPattern.name, '(copy)');
+        assert.equal(newPattern.threadColorCount, 1);
       });
 
       it('can copy own pattern', async () => {
@@ -464,6 +585,7 @@ if (Meteor.isServer) {
         assert.equal(newPattern.description, 'Imported pattern description');
         assert.equal(newPattern.numberOfRows, 10);
         assert.equal(newPattern.numberOfTablets, 8);
+        assert.equal(newPattern.threadColorCount, 4);
       });
     });
   });

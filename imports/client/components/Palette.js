@@ -5,7 +5,10 @@ import PropTypes from 'prop-types';
 import { editPaletteColor, getPalette } from '../modules/pattern';
 import { getCanAddPatternImage, getCanCreateColorBook } from '../modules/auth';
 import { SVGPaletteEmpty } from '../modules/svg';
-import { DEFAULT_PALETTE } from '../../modules/parameters';
+import {
+  DEFAULT_PALETTE,
+  DEFAULT_PALETTE_COLOR,
+} from '../../modules/parameters';
 import InlineColorPicker from './InlineColorPicker';
 import ColorBooks from './ColorBooks';
 import './Palette.scss';
@@ -46,12 +49,11 @@ class Palette extends PureComponent {
   };
 
   handleClickEdit = () => {
-    const { selectColor } = this.props;
+    const { palette } = this.props;
     const { selectedColorIndex } = this.state;
 
-    // cannot edit empty hole cell
-    if (selectedColorIndex === -1) {
-      selectColor(0);
+    if (!Number.isInteger(selectedColorIndex) || !palette[selectedColorIndex]) {
+      this.handleClickColor(DEFAULT_PALETTE_COLOR);
     }
 
     this.setState({

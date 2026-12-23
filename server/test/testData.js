@@ -97,7 +97,7 @@ export const defaultPatternData = {
   numberOfRows: 6,
   numberOfTablets: 8,
   orientations: ['\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\'],
-  palette: ['#fff'],
+  palette: DEFAULT_PALETTE,
   patternDesign: {},
   patternType: 'individual',
   previewOrientation: 'up',

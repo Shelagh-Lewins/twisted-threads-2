@@ -1,45 +1,33 @@
+import {
+  getPatternPageQuery,
+  subscribeToPatternPage,
+  withPatternPageErrors,
+} from '../modules/patternPage';
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Col, Container, Row } from 'reactstrap';
+import { Alert, Button, Col, Container, Row, Spinner } from 'reactstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
 import store from '../modules/store';
-import {
-  getIsLoading,
-  getPatternCount,
-  setIsLoading,
-  updatePatternCountUserId,
-} from '../modules/pattern';
+import { getIsLoading, setIsLoading } from '../modules/pattern';
 import { PatternPreviews, Patterns, Tags } from '../../modules/collection';
 import Loading from '../components/Loading';
 import MainMenu from '../components/MainMenu';
 import PatternFilterForm from '../forms/PatternFilterForm';
 import PaginatedList from '../components/PaginatedList';
 import PatternList from '../components/PatternList';
+import PatternCountObserver from '../components/PatternCountObserver';
+import PatternFilterStateSync from '../components/PatternFilterStateSync';
 
 import secondaryPatternSubscriptions from '../modules/secondaryPatternSubscriptions';
-import queryString from 'query-string';
+import { isPatternCountCurrent } from '../modules/patternCount';
 
 import './Home.scss';
 
 const bodyClass = 'all-patterns';
 
 class AllPatterns extends Component {
-  constructor(props) {
-    super(props);
-    const { dispatch } = props;
-
-    // bind onClick functions to provide context
-    const functionsToBind = ['handlePaginationUpdate'];
-
-    functionsToBind.forEach((functionName) => {
-      this[functionName] = this[functionName].bind(this);
-    });
-
-    dispatch(updatePatternCountUserId());
-  }
-
   componentDidMount() {
     document.body.classList.add(bodyClass);
   }
@@ -48,28 +36,36 @@ class AllPatterns extends Component {
     document.body.classList.remove(bodyClass);
   }
 
-  handlePaginationUpdate() {
-    const { dispatch } = this.props;
-
-    dispatch(getPatternCount());
-  }
-
   render() {
     const {
       currentPageNumber,
       dispatch,
       errors,
       history,
+      invalidPage,
+      pageError,
+      countError,
+      countRetry,
+      onCountError,
+      retryPatternPage,
       isLoading,
+      patternCountIsReady,
+      isResultsLoading,
       patternCount,
       patternPreviews,
       patterns,
+      searchTerm,
       tags,
       users,
     } = this.props;
 
     return (
       <PageWrapper dispatch={dispatch} errors={errors}>
+        <PatternFilterStateSync />
+        <PatternCountObserver
+          countRetry={countRetry}
+          onCountError={onCountError}
+        />
         <MainMenu />
         <div className='menu-selected-area'>
           {isLoading && <Loading />}
@@ -86,17 +82,45 @@ class AllPatterns extends Component {
               <PaginatedList
                 currentPageNumber={currentPageNumber}
                 dispatch={dispatch}
-                handlePaginationUpdate={this.handlePaginationUpdate}
                 history={history}
                 itemCount={patternCount}
+                invalidPage={invalidPage}
+                itemCountReady={patternCountIsReady && !countError}
+                useForcePage
+                resultCountLabel='pattern'
               >
-                <PatternList
-                  dispatch={dispatch}
-                  patternPreviews={patternPreviews}
-                  patterns={patterns}
-                  tags={tags}
-                  users={users}
-                />
+                {!pageError && countError && (
+                  <Alert color='danger'>
+                    Unable to count patterns. {countError}{' '}
+                    <Button color='link' onClick={retryPatternPage}>
+                      Try again
+                    </Button>
+                  </Alert>
+                )}
+                {pageError ? (
+                  <Alert color='danger'>
+                    Unable to load patterns. {pageError}{' '}
+                    <Button color='link' onClick={retryPatternPage}>
+                      Try again
+                    </Button>
+                  </Alert>
+                ) : isResultsLoading ? (
+                  <div
+                    aria-label='Loading patterns'
+                    className='d-flex justify-content-center py-5'
+                    role='status'
+                  >
+                    <Spinner color='secondary' />
+                  </div>
+                ) : (
+                  <PatternList
+                    dispatch={dispatch}
+                    patternPreviews={patternPreviews}
+                    patterns={patterns}
+                    tags={tags}
+                    users={users}
+                  />
+                )}
               </PaginatedList>
             </>
           )}
@@ -115,16 +139,31 @@ AllPatterns.propTypes = {
   dispatch: PropTypes.func.isRequired,
   errors: PropTypes.objectOf(PropTypes.any).isRequired,
   // eslint doesn't realise the filters are used in Tracker
+  filterHasIdlePicks: PropTypes.bool,
+  filterHasMissedHole: PropTypes.bool,
   filterIsTwistNeutral: PropTypes.bool,
+  filterHoles: PropTypes.arrayOf(PropTypes.number),
+  filterMaxColors: PropTypes.number,
   filterMaxTablets: PropTypes.number,
+  filterMinColors: PropTypes.number,
   filterMinTablets: PropTypes.number,
+  filterPatternTypes: PropTypes.arrayOf(PropTypes.string),
   filterWillRepeat: PropTypes.bool,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   isLoading: PropTypes.bool.isRequired,
+  isResultsLoading: PropTypes.bool.isRequired,
+  invalidPage: PropTypes.bool,
+  pageError: PropTypes.string,
+  countError: PropTypes.string,
+  countRetry: PropTypes.number.isRequired,
+  onCountError: PropTypes.func.isRequired,
+  retryPatternPage: PropTypes.func.isRequired,
   itemsPerPage: PropTypes.number.isRequired,
   patternCount: PropTypes.number.isRequired,
+  patternCountIsReady: PropTypes.bool.isRequired,
   patternPreviews: PropTypes.arrayOf(PropTypes.any).isRequired,
   patterns: PropTypes.arrayOf(PropTypes.any).isRequired,
+  searchTerm: PropTypes.string.isRequired,
   tags: PropTypes.arrayOf(PropTypes.any).isRequired,
   users: PropTypes.arrayOf(PropTypes.any).isRequired,
 };
@@ -132,86 +171,107 @@ AllPatterns.propTypes = {
 function mapStateToProps(state, ownProps) {
   const { itemsPerPage } = state.page;
   // find page number as URL query parameter, if present, in the form '/?page=1'
-  let currentPageNumber = 1;
-  const parsed = queryString.parse(ownProps.location.search);
-  const page = parseInt(parsed.page, 10);
-
-  if (!Number.isNaN(page) && page > 0) {
-    currentPageNumber = page;
-  }
+  const pageQuery = getPatternPageQuery(ownProps.location.search, itemsPerPage);
+  const { patternSearchTerm: searchTerm } = state.pattern;
 
   const {
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
   } = state.pattern;
 
   return {
-    currentPageNumber, // read the url parameter to find the currentPage
+    ...pageQuery,
     errors: state.errors,
+    searchTerm,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
     isLoading: getIsLoading(state),
     itemsPerPage,
-    pageSkip: (currentPageNumber - 1) * itemsPerPage,
     patternCount: state.pattern.patternCount,
+    patternCountIsReady: isPatternCountCurrent(state.pattern, {
+      ...state.pattern,
+      searchTerm,
+    }),
   };
 }
 
 const Tracker = withTracker((props) => {
   const {
     dispatch,
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
     itemsPerPage,
     pageSkip,
+    searchTerm,
   } = props;
   const state = store.getState();
   const isLoading = getIsLoading(state);
+  Meteor.subscribe('tags');
+  const pageArgs = {
+    filterHasIdlePicks,
+    filterHasMissedHole,
+    filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
+    filterMaxTablets,
+    filterMinColors,
+    filterMinTablets,
+    filterPatternTypes,
+    filterWillRepeat,
+    searchTerm,
+    limit: itemsPerPage,
+    skip: pageSkip,
+  };
+  const {
+    pageField,
+    error: pageError,
+    handle,
+    callbacks,
+  } = subscribeToPatternPage('patterns', pageArgs, props);
   const patterns = Patterns.find(
-    {},
+    { [pageField]: true },
     {
-      sort: { nameSort: 1 },
-      limit: itemsPerPage,
+      sort: { nameSort: 1, _id: 1 },
     },
   ).fetch();
+  const resultsReady =
+    Boolean(pageError) ||
+    (handle.ready() &&
+      secondaryPatternSubscriptions(patterns, callbacks).ready());
 
-  Meteor.subscribe('tags');
-
-  let secondaryHandles;
-  const handle = Meteor.subscribe(
-    'patterns',
-    {
-      filterIsTwistNeutral,
-      filterMaxTablets,
-      filterMinTablets,
-      filterWillRepeat,
-      limit: itemsPerPage,
-      skip: pageSkip,
-    },
-    {
-      onReady: () => {
-        secondaryHandles = secondaryPatternSubscriptions(patterns);
-      },
-    },
-  );
-
-  if (isLoading && handle.ready() && secondaryHandles?.ready()) {
+  if (isLoading && resultsReady) {
     setTimeout(() => {
       dispatch(setIsLoading(false));
-    }, 1);
-  } else if (!isLoading && !handle.ready()) {
-    setTimeout(() => {
-      dispatch(setIsLoading(true));
     }, 1);
   }
 
   return {
+    isResultsLoading: !resultsReady,
+    pageError,
     patterns,
     patternPreviews: PatternPreviews.find().fetch(),
     tags: Tags.find().fetch(),
@@ -219,4 +279,4 @@ const Tracker = withTracker((props) => {
   };
 })(AllPatterns);
 
-export default connect(mapStateToProps)(Tracker);
+export default connect(mapStateToProps)(withPatternPageErrors(Tracker));

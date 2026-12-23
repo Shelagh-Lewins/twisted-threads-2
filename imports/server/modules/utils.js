@@ -22,6 +22,11 @@ import {
   ROLE_LIMITS,
 } from '../../modules/parameters';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
+import { getPatternPermissionQuery } from '../../modules/permissionQueries';
+const {
+  getPatternDerivedFields,
+  getPatternDerivedSourceSelector,
+} = require('../../modules/patternDerivedFields');
 
 const moment = require('moment');
 
@@ -31,10 +36,52 @@ export const nonEmptyStringCheck = Match.Where((x) => {
   return x !== '';
 });
 
+/* `escapeRegExp` makes user-entered search text literal when it’s used
+to build a regular expression. For example, it escapes `+` in `A+B`
+so the search looks for the plus sign instead of treating it as a regex operator.
+This avoids accidental pattern matching and invalid regexes in pattern,
+username, and tag searches. */
+export const escapeRegExp = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const getPatternSearchFilter = (searchTerm) => {
+  check(searchTerm, Match.Maybe(String));
+
+  const trimmedSearchTerm = (searchTerm || '').trim();
+  if (!trimmedSearchTerm) {
+    return {};
+  }
+
+  const regex = new RegExp(escapeRegExp(trimmedSearchTerm), 'i');
+  const searchConditions = [
+    { name: { $regex: regex } },
+    { nameSort: { $regex: regex } },
+    // Keep tag matches in the pattern selector so cursor publications react to them.
+    { tags: { $regex: regex } },
+  ];
+
+  return { $or: searchConditions };
+};
+
 export const validHolesCheck = Match.Where((x) => {
   check(x, Match.Integer);
 
   return ALLOWED_HOLES.indexOf(x) !== -1;
+});
+
+const patternFilterHoleCheck = Match.Where((hole) => {
+  check(hole, Match.Integer);
+  return ALLOWED_HOLES.includes(hole);
+});
+
+const patternFilterTypeCheck = Match.Where((patternType) => {
+  check(patternType, String);
+  return ALLOWED_PATTERN_TYPES.some((type) => type.name === patternType);
+});
+
+const patternFilterColorCountCheck = Match.Where((colorCount) => {
+  check(colorCount, Match.Integer);
+  return colorCount >= 1 && colorCount <= DEFAULT_PALETTE.length;
 });
 
 export const validRowsCheck = Match.Where((x) => {
@@ -102,6 +149,39 @@ export const getTotalPatternTablets = (pattern) =>
   (pattern.leftBorder?.numberOfTablets ?? 0) +
   pattern.numberOfTablets +
   (pattern.rightBorder?.numberOfTablets ?? 0);
+
+export const updatePatternWithDerivedFields = async ({
+  _id,
+  currentPattern,
+  nextPattern,
+  modifier,
+  options,
+  snapshotFields,
+}) => {
+  const derivedPattern = { ...currentPattern, ...nextPattern };
+  const derivedFields = getPatternDerivedFields(derivedPattern);
+  const update = {
+    ...modifier,
+    $set: {
+      ...modifier.$set,
+      ...derivedFields,
+    },
+  };
+  const selector = {
+    _id,
+    ...getPatternDerivedSourceSelector(currentPattern, snapshotFields),
+  };
+  const updatedCount = await Patterns.updateAsync(selector, update, options);
+
+  if (updatedCount === 0 && !(await Patterns.findOneAsync(selector))) {
+    throw new Meteor.Error(
+      'pattern-edit-conflict',
+      'Unable to save the pattern because it changed during this edit. Please retry.',
+    );
+  }
+
+  return updatedCount;
+};
 
 // check whether the current logged in user can create a pattern
 // this may be a new pattern, or a copy
@@ -324,14 +404,26 @@ export const updateMultiplePublicSetsCount = async (setIds) => {
 };
 
 export const getPatternFilter = ({
+  filterHasIdlePicks,
+  filterHasMissedHole,
   filterIsTwistNeutral,
+  filterHoles,
+  filterMaxColors,
   filterMaxTablets,
+  filterMinColors,
   filterMinTablets,
+  filterPatternTypes,
   filterWillRepeat,
 }) => {
+  check(filterHasIdlePicks, Match.Maybe(Boolean));
+  check(filterHasMissedHole, Match.Maybe(Boolean));
   check(filterIsTwistNeutral, Match.Maybe(Boolean));
+  check(filterHoles, Match.Maybe([patternFilterHoleCheck]));
+  check(filterMaxColors, Match.Maybe(patternFilterColorCountCheck));
   check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
+  check(filterMinColors, Match.Maybe(patternFilterColorCountCheck));
   check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
+  check(filterPatternTypes, Match.Maybe([patternFilterTypeCheck]));
   check(filterWillRepeat, Match.Maybe(Boolean));
 
   // max and min must be integers between 1 and MAX_TABLETS
@@ -352,6 +444,22 @@ export const getPatternFilter = ({
     { numberOfTablets: { $lte: max } },
   ];
 
+  if (filterMinColors !== undefined) {
+    selector.push({ threadColorCount: { $gte: filterMinColors } });
+  }
+
+  if (filterMaxColors !== undefined) {
+    selector.push({ threadColorCount: { $lte: filterMaxColors } });
+  }
+
+  if (filterHasMissedHole) {
+    selector.push({ hasMissedHole: true });
+  }
+
+  if (filterHasIdlePicks) {
+    selector.push({ hasIdlePicks: true });
+  }
+
   if (filterIsTwistNeutral) {
     selector.push({ isTwistNeutral: true });
   }
@@ -360,9 +468,58 @@ export const getPatternFilter = ({
     selector.push({ willRepeat: true });
   }
 
+  if (filterHoles && filterHoles.length > 0) {
+    selector.push({ holes: { $in: filterHoles } });
+  }
+
+  if (filterPatternTypes && filterPatternTypes.length > 0) {
+    selector.push({ patternType: { $in: filterPatternTypes } });
+  }
+
   return {
     $and: selector,
   };
+};
+
+export const getPatternQuery = async ({
+  viewerId,
+  userId,
+  filterHasIdlePicks,
+  filterHasMissedHole,
+  filterIsTwistNeutral,
+  filterHoles,
+  filterMaxColors,
+  filterMaxTablets,
+  filterMinColors,
+  filterMinTablets,
+  filterPatternTypes,
+  filterWillRepeat,
+  searchTerm,
+}) => {
+  const patternFilter = getPatternFilter({
+    filterHasIdlePicks,
+    filterHasMissedHole,
+    filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
+    filterMaxTablets,
+    filterMinColors,
+    filterMinTablets,
+    filterPatternTypes,
+    filterWillRepeat,
+  });
+  const patternSearchFilter = getPatternSearchFilter(searchTerm);
+  const selector = [
+    getPatternPermissionQuery(viewerId),
+    patternFilter,
+    patternSearchFilter,
+  ];
+
+  if (userId) {
+    selector.push({ createdBy: userId });
+  }
+
+  return { $and: selector };
 };
 
 export const setupOrientations = ({

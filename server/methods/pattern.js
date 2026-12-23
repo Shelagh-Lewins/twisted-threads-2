@@ -2,7 +2,7 @@ import { check } from 'meteor/check';
 import {
   asyncForEach,
   checkUserCanCreatePattern,
-  getPatternFilter,
+  getPatternQuery,
   nonEmptyStringCheck,
   positiveIntegerCheck,
   setupDoubleFacedThreading,
@@ -35,7 +35,9 @@ import {
   DEFAULT_PALETTE,
   DEFAULT_WEFT_COLOR,
 } from '../../imports/modules/parameters';
-import { getPatternPermissionQuery } from '../../imports/modules/permissionQueries';
+const {
+  getPatternDerivedFields,
+} = require('../../imports/modules/patternDerivedFields');
 
 // the switch block in editPattern would be very messy otherwise
 /* eslint-disable no-case-declarations */
@@ -289,6 +291,11 @@ Meteor.methods({
       holes,
       isPublic: false,
       palette: DEFAULT_PALETTE,
+      ...getPatternDerivedFields({
+        palette: DEFAULT_PALETTE,
+        patternDesign,
+        threading,
+      }),
       previewOrientation,
       orientations: setupOrientations({
         doubleFacedOrientations,
@@ -638,6 +645,13 @@ Meteor.methods({
         orientations,
         palette,
         patternDesign,
+        ...getPatternDerivedFields({
+          palette,
+          patternDesign,
+          threading,
+          leftBorder,
+          rightBorder,
+        }),
         threading,
         weftColor,
       },
@@ -647,7 +661,7 @@ Meteor.methods({
       update.$set.threadingNotes = threadingNotes;
     }
 
-    if (threadingNotes) {
+    if (weavingNotes) {
       update.$set.weavingNotes = weavingNotes;
     }
 
@@ -859,15 +873,30 @@ Meteor.methods({
       copyUpdate.rightBorder = pattern.rightBorder;
     }
 
+    Object.assign(
+      copyUpdate,
+      getPatternDerivedFields({
+        ...pattern,
+        ...copyUpdate,
+      }),
+    );
+
     await Patterns.updateAsync({ _id: newPatternId }, { $set: copyUpdate });
 
     return newPatternId;
   },
   'pattern.getPatternCount': async function ({
+    filterHasIdlePicks,
+    filterHasMissedHole,
     filterIsTwistNeutral,
+    filterHoles,
+    filterMaxColors,
     filterMaxTablets,
+    filterMinColors,
     filterMinTablets,
+    filterPatternTypes,
     filterWillRepeat,
+    searchTerm,
     userId,
   }) {
     // required for pagination
@@ -876,17 +905,29 @@ Meteor.methods({
     // by default, will count all patterns the user can see i.e. their own and all public patterns
 
     // if userId is specified, will count all patterns owned by that user which this user can see
+    check(filterHasIdlePicks, Match.Maybe(Boolean));
+    check(filterHasMissedHole, Match.Maybe(Boolean));
     check(filterIsTwistNeutral, Match.Maybe(Boolean));
     check(filterMaxTablets, Match.Maybe(positiveIntegerCheck));
     check(filterMinTablets, Match.Maybe(positiveIntegerCheck));
     check(filterWillRepeat, Match.Maybe(Boolean));
+    check(searchTerm, Match.Maybe(String));
     check(userId, Match.Maybe(String));
 
-    const tabletFilter = getPatternFilter({
+    const query = await getPatternQuery({
+      viewerId: this.userId,
+      userId,
+      filterHasIdlePicks,
+      filterHasMissedHole,
       filterIsTwistNeutral,
+      filterHoles,
+      filterMaxColors,
       filterMaxTablets,
+      filterMinColors,
       filterMinTablets,
+      filterPatternTypes,
       filterWillRepeat,
+      searchTerm,
     });
 
     // if a user is specified, make sure they exist
@@ -901,23 +942,10 @@ Meteor.methods({
 
       // return patterns created by that user
       // which this user can see
-      return Patterns.find({
-        $and: [
-          getPatternPermissionQuery(this.userId),
-          { createdBy: userId },
-          tabletFilter,
-        ],
-      }).countAsync();
+      return Patterns.find(query).countAsync();
     }
 
     // return all patterns visible to this user
-    return await Patterns.find({
-      $and: [
-        {
-          $or: [{ isPublic: { $eq: true } }, { createdBy: this.userId }],
-        },
-        tabletFilter,
-      ],
-    }).countAsync();
+    return Patterns.find(query).countAsync();
   },
 });

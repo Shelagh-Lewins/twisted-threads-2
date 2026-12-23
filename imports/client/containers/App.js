@@ -54,10 +54,12 @@ import {
   clearPatternData,
   getIsLoading,
   getPatternId,
+  hasPendingPatternEdits,
   setIsLoading,
   savePatternData,
   setPatternId,
 } from '../modules/pattern';
+import { getPatternLayoutRevision } from '../../modules/patternLayout';
 import { clearAllEditModes } from '../modules/editingUtils';
 import AppContext from '../modules/appContext';
 import Navbar from '../components/Navbar';
@@ -356,6 +358,14 @@ export const withDatabase = withTracker((props) => {
             dispatch(setIsLoading(false));
           } else if (!isLoading && !handle.ready()) {
             dispatch(setIsLoading(true));
+          } else if (
+            state.pattern.patternDataReady &&
+            handle.ready() &&
+            !hasPendingPatternEdits(patternIdParam) &&
+            getPatternLayoutRevision(pattern) !==
+              getPatternLayoutRevision(state.pattern)
+          ) {
+            dispatch(savePatternData(pattern));
           }
         } else if (handle.ready()) {
           // pattern doesn't exist or isn't visible to user
