@@ -35,18 +35,25 @@ const runBackfill = async () => {
     rightBorder: 1,
     threadColorCount: 1,
     threading: 1,
+    modifiedAt: 1,
   };
   const patterns = db
     .getSiblingDB(migrationOptions.database)
     .getCollection('patterns');
   const totalPatterns = await patterns.countDocuments({});
-  const buildSnapshotFilter = (pattern) => ({
-    _id: pattern._id,
-    ...PatternDerivedFields.getPatternDerivedSourceSelector(
-      pattern,
-      DERIVED_FIELDS,
-    ),
-  });
+  const SNAPSHOT_FIELDS = ['modifiedAt', ...DERIVED_FIELDS];
+  const buildSnapshotFilter = (pattern) => {
+    const filter = { _id: pattern._id };
+
+    // modifiedAt tracks app writes; avoid embedded equality because JS reorders numeric keys.
+    SNAPSHOT_FIELDS.forEach((field) => {
+      filter[field] = Object.prototype.hasOwnProperty.call(pattern, field)
+        ? pattern[field]
+        : { $exists: false };
+    });
+
+    return filter;
+  };
   const calculateDerivedFields = (pattern) => {
     try {
       return PatternDerivedFields.getPatternDerivedFields(pattern);

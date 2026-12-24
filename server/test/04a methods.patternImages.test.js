@@ -7,61 +7,58 @@ import '../methods/patternImages';
 import { createPattern, createPatternImage } from './testData';
 import { stubUser, unwrapUser, callMethodWithUser } from './mockUser';
 import sinon from 'sinon';
+import { DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import * as S3PresignedPost from '@aws-sdk/s3-presigned-post';
+import s3Client, { S3_REGION } from '../modules/s3Client';
 
-const AWS = require('aws-sdk');
+const originalAwsBucket = process.env.AWS_BUCKET;
 
 if (Meteor.isServer) {
   describe('test methods for pattern images', () => {
-    let headObjectStub;
+    let s3SendStub;
 
     beforeEach(async () => {
+      process.env.AWS_BUCKET = process.env.AWS_BUCKET || 'test-bucket';
       await resetDatabase();
       await ensureAllRolesExist();
 
       // Stub S3 methods used in patternImages methods
-      headObjectStub = sinon.stub().returns({
-        promise: sinon.stub().resolves({
-          ContentLength: 1024 * 1024, // 1MB file
-          ContentType: 'image/jpeg',
-        }),
-      });
-
-      const deleteObjectStub = sinon.stub().callsFake((params, callback) => {
-        // Simulate successful deletion
-        if (callback) {
-          callback(null, {});
+      s3SendStub = sinon.stub(s3Client, 'send').callsFake(async (command) => {
+        if (command instanceof HeadObjectCommand) {
+          return {
+            ContentLength: 1024 * 1024, // 1MB file
+            ContentType: 'image/jpeg',
+          };
         }
+        return {};
       });
 
-      const createPresignedPostStub = sinon
-        .stub()
-        .callsFake((params, callback) => {
-          // Return mock presigned POST data
-          callback(null, {
-            url: 'https://s3.eu-west-1.amazonaws.com/test-bucket',
-            fields: {
-              key: params.Fields.key,
-              acl: 'public-read',
-              'Content-Type': params.Fields['Content-Type'],
-              policy: 'mock-policy',
-              'x-amz-algorithm': 'AWS4-HMAC-SHA256',
-              'x-amz-credential': 'mock-credential',
-              'x-amz-date': '20260104T000000Z',
-              'x-amz-signature': 'mock-signature',
-            },
-          });
-        });
-
-      sinon.stub(AWS, 'S3').returns({
-        headObject: headObjectStub,
-        deleteObject: deleteObjectStub,
-        createPresignedPost: createPresignedPostStub,
-      });
+      sinon
+        .stub(S3PresignedPost, 'createPresignedPost')
+        .callsFake(async (s3, params) => ({
+          url: `https://s3.${S3_REGION}.amazonaws.com/${process.env.AWS_BUCKET}/`,
+          fields: {
+            key: params.Fields.key,
+            acl: 'public-read',
+            'Content-Type': params.Fields['Content-Type'],
+            bucket: process.env.AWS_BUCKET,
+            Policy: 'mock-policy',
+            'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+            'X-Amz-Credential': 'mock-credential',
+            'X-Amz-Date': '20260104T000000Z',
+            'X-Amz-Signature': 'mock-signature',
+          },
+        }));
     });
 
     afterEach(async () => {
       if (unwrapUser) unwrapUser();
       sinon.restore();
+      if (originalAwsBucket === undefined) {
+        delete process.env.AWS_BUCKET;
+      } else {
+        process.env.AWS_BUCKET = originalAwsBucket;
+      }
     });
 
     describe('patternImages.add method', () => {
@@ -165,9 +162,9 @@ if (Meteor.isServer) {
         });
 
         const bucket = process.env.AWS_BUCKET || 'test-bucket';
-        const region = process.env.AWSRegion || 'us-east-1';
+        const region = S3_REGION;
         const testKey = `${user._id}/test-image-${Date.now()}.jpg`;
-        const downloadUrl = `https://${bucket}.s3-${region}.amazonaws.com/${testKey}`;
+        const downloadUrl = `https://${bucket}.s3.${region}.amazonaws.com/${testKey}`;
 
         const imageId = await callMethodWithUser(
           user._id,
@@ -185,6 +182,27 @@ if (Meteor.isServer) {
         expect(newImage.key).to.equal(testKey);
         expect(newImage.url).to.equal(downloadUrl);
         expect(newImage.createdBy).to.exist;
+      });
+
+      it('maps an S3 404 to a missing-image error', async () => {
+        s3SendStub.rejects(
+          Object.assign(new Error('Not Found'), {
+            name: 'NotFound',
+            $metadata: { httpStatusCode: 404 },
+          }),
+        );
+        const user = await stubUser({ roles: ['registered', 'verified'] });
+        const pattern = await createPattern({
+          createdBy: user._id,
+        });
+        const downloadUrl = `https://${process.env.AWS_BUCKET}.s3.${S3_REGION}.amazonaws.com/${user._id}/missing.jpg`;
+
+        const expectedError = () =>
+          callMethodWithUser(user._id, 'patternImages.add', {
+            _id: pattern._id,
+            downloadUrl,
+          });
+        await expect(expectedError()).to.be.rejectedWith('file-not-found');
       });
     });
 
@@ -269,6 +287,10 @@ if (Meteor.isServer) {
           _id: image._id,
         });
         expect(removedImage).to.not.exist;
+        expect(s3SendStub.calledOnce).to.equal(true);
+        expect(s3SendStub.firstCall.args[0]).to.be.instanceOf(
+          DeleteObjectCommand,
+        );
       });
     });
 
@@ -496,6 +518,9 @@ if (Meteor.isServer) {
         expect(result.url).to.exist;
         expect(result.fields).to.exist;
         expect(result.key).to.exist;
+        expect(result.downloadUrl).to.equal(
+          `${result.url.replace(/\/+$/, '')}/${result.key}`,
+        );
 
         // Verify key format: userId/filename-timestamp.ext
         expect(result.key).to.match(

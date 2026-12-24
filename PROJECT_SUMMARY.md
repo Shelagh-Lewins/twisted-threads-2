@@ -32,7 +32,7 @@ Twisted Threads 2 is a web application for tablet weaving built with Meteor, Rea
 2. **Roles system** - Migrating from `alanning:roles` to core `meteor/roles`
    - One-time database migration required for roles data structure
 3. **Router** - React Router integration needs review
-4. **Environment variables** - Slingshot and other modules need proper handling
+4. **Environment variables** - S3 and other modules need proper handling
 
 ## Technology Stack
 
@@ -69,8 +69,8 @@ Twisted Threads 2 is a web application for tablet weaving built with Meteor, Rea
 
 ### File Uploads
 
-- **Slingshot:** 0.7.1 (AWS S3 uploads)
-- **AWS SDK:** 2.1692.0
+- **AWS SDK:** v3 modular S3 client and presigned POST packages
+- Pattern images upload directly to S3 using short-lived presigned POSTs
 - **React Dropzone:** 14.3.5
 
 ### Image Processing
@@ -141,7 +141,7 @@ Main application code organized by client/server:
 
 **`/imports/server/`**
 
-- `modules/` - Server-side logic (publications, slingshot config)
+- `modules/` - Server-side logic (publications and shared utilities)
 - `searchPublications.js` - Search functionality
 
 ### Server (`/server/`)
@@ -265,7 +265,7 @@ Defined in `ALLOWED_PATTERN_TYPES`:
 - Freehand chart editing
 - Color book integration
 - Pattern preview generation
-- Image uploads (via Slingshot/S3)
+- Image uploads (via presigned S3 POST)
 - Pattern sets/collections
 - Tagging system
 
@@ -276,12 +276,13 @@ Defined in `ALLOWED_PATTERN_TYPES`:
 - Threading diagrams
 - Various weaving modes (all-together, individual)
 
-## File Uploads (Slingshot)
+## File Uploads (AWS SDK v3)
 
-**AWS S3 Integration** for pattern images:
+Pattern image and preview files are stored in AWS S3. Pattern images are uploaded
+directly by the client using a short-lived presigned POST; the server validates
+the uploaded object and handles preview uploads and object deletion.
 
-- Package: `edgee:slingshot@0.7.1`
-- Configuration: `/imports/server/modules/slingshot.js`
+The server uses `@aws-sdk/client-s3` and `@aws-sdk/s3-presigned-post`.
 
 **Required Environment Variables:**
 
@@ -298,7 +299,10 @@ AWSRegion (optional)
 - Allowed types: PNG, JPEG, GIF
 - Requires verified email
 
-**Migration Note:** Slingshot setup now checks for environment variables at startup and gracefully handles missing credentials to avoid crashes in development.
+AWS SDK v3 uses the standard AWS credential provider chain, including
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. `AWSRegion` is optional; the
+standard `AWS_REGION` and `AWS_DEFAULT_REGION` variables are also honored, with
+`us-east-1` as the final fallback.
 
 ## Environment Configuration
 
@@ -386,7 +390,7 @@ npm run test-app
 - 06 - Tags methods
 - 07 - Sets methods
 - 09 - Indexes
-- 10 - Slingshot
+- 04a - Pattern image methods
 - 11 - Index creation
 
 **Schema Tests** (`/test/`):
@@ -475,7 +479,7 @@ meteor
 - Full test suite pass after migrations
 - Role permission checks
 - Search functionality
-- File upload with Slingshot
+- S3 pattern image and preview uploads
 - All CRUD operations
 
 ## Architecture Patterns

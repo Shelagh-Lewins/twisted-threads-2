@@ -5,20 +5,12 @@ import {
 } from '../../imports/server/modules/utils';
 import { PatternImages, Patterns } from '../../imports/modules/collection';
 import updateActionsLog from '../../imports/server/modules/actionsLog';
+import { DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import s3Client, { S3_REGION } from '../modules/s3Client';
 
 const Jimp = require('jimp');
-const AWS = require('aws-sdk');
 const moment = require('moment');
-
-// Helper function to get configured S3 client
-const getS3Client = () => {
-  return new AWS.S3({
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-    region: process.env.AWSRegion,
-    signatureVersion: 'v4',
-  });
-};
 
 Meteor.methods({
   'patternImages.getPresignedPost': async function ({
@@ -67,7 +59,7 @@ Meteor.methods({
       );
     }
 
-    // Generate unique key (same logic as slingshot)
+    // Keep uploaded image keys namespaced by user.
     const parts = fileName.split('.');
     const extension = parts.pop();
     let name = parts.join('');
@@ -75,12 +67,11 @@ Meteor.methods({
     const key = `${this.userId}/${name.slice(0, 30)}-${moment().valueOf().toString()}.${extension}`;
 
     // Create presigned POST
-    const s3 = getS3Client();
     const bucket = process.env.AWS_BUCKET;
-    const region = process.env.AWSRegion;
 
     const params = {
       Bucket: bucket,
+      Key: key,
       Fields: {
         key,
         acl: 'public-read',
@@ -94,30 +85,23 @@ Meteor.methods({
       Expires: 60, // URL expires in 60 seconds
     };
 
-    return new Promise((resolve, reject) => {
-      s3.createPresignedPost(params, (err, data) => {
-        if (err) {
-          console.error('Error creating presigned POST:', err);
-          reject(
-            new Meteor.Error(
-              'presigned-post-error',
-              'Failed to generate upload URL',
-            ),
-          );
-        } else {
-          // Construct the final download URL (use the same format as the POST url)
-          const downloadUrl = `${data.url}/${key}`;
+    try {
+      const data = await createPresignedPost(s3Client, params);
+      const downloadUrl = `${data.url.replace(/\/+$/, '')}/${key}`;
 
-          // Return URL, fields, key, and downloadUrl for client to use
-          resolve({
-            url: data.url,
-            fields: data.fields,
-            key,
-            downloadUrl,
-          });
-        }
-      });
-    });
+      return {
+        url: data.url,
+        fields: data.fields,
+        key,
+        downloadUrl,
+      };
+    } catch (error) {
+      console.error('Error creating presigned POST:', error);
+      throw new Meteor.Error(
+        'presigned-post-error',
+        'Failed to generate upload URL',
+      );
+    }
   },
   'patternImages.add': async function ({ _id, downloadUrl }) {
     // log the url of an uploaded pattern image to the database
@@ -135,12 +119,12 @@ Meteor.methods({
 
     // Parse and validate the download URL to extract the key
     const bucket = process.env.AWS_BUCKET;
-    const region = process.env.AWSRegion;
+    const region = S3_REGION;
 
     let urlObj;
     try {
       urlObj = new URL(downloadUrl);
-    } catch (e) {
+    } catch {
       throw new Meteor.Error(
         'invalid-download-url',
         'Download URL is not a valid URL',
@@ -181,15 +165,14 @@ Meteor.methods({
     }
 
     // Verify file exists on S3 and check its size
-    const s3 = getS3Client();
     let fileSize;
     try {
-      const headData = await s3
-        .headObject({
+      const headData = await s3Client.send(
+        new HeadObjectCommand({
           Bucket: bucket,
           Key: key,
-        })
-        .promise();
+        }),
+      );
 
       fileSize = headData.ContentLength;
 
@@ -200,7 +183,12 @@ Meteor.methods({
         );
       }
     } catch (error) {
-      if (error.code === 'NotFound' || error.statusCode === 404) {
+      if (
+        error.name === 'NotFound' ||
+        error.code === 'NotFound' ||
+        error.$metadata?.httpStatusCode === 404 ||
+        error.statusCode === 404
+      ) {
         throw new Meteor.Error('file-not-found', 'File was not found on S3');
       }
       // Re-throw Meteor errors (like file-too-large)
@@ -322,26 +310,22 @@ Meteor.methods({
 
     await PatternImages.removeAsync({ _id });
 
-    const s3 = getS3Client();
-
     const params = {
       Bucket: process.env.AWS_BUCKET,
       Key: patternImage.key,
     };
 
-    s3.deleteObject(
-      params,
-      Meteor.bindEnvironment((error) => {
-        if (error) {
-          console.log('error removing pattern image from AWS', error);
-        } else {
-          console.log(
-            'successfully removed pattern image from AWS',
-            process.env.AWS_BUCKET,
-            patternImage.key,
-          );
-        }
-      }),
+    void s3Client.send(new DeleteObjectCommand(params)).then(
+      () => {
+        console.log(
+          'successfully removed pattern image from AWS',
+          process.env.AWS_BUCKET,
+          patternImage.key,
+        );
+      },
+      (error) => {
+        console.log('error removing pattern image from AWS', error);
+      },
     );
   },
   'patternImages.editCaption': async function ({ _id, fieldValue }) {
