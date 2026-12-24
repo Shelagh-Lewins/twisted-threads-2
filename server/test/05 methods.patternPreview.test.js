@@ -1,10 +1,11 @@
 /* eslint-env mocha */
 // test for pattern preview methods
-// we only check permissions because the image would come from the client
+// Preview image data comes from the client; the server validates and stores it.
 
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
 import { expect } from 'chai';
 import { Roles } from 'meteor/roles';
+import { PatternPreviews } from '../../imports/modules/collection';
 import '../../imports/server/modules/publications';
 import '../methods/patternPreview';
 import {
@@ -15,6 +16,13 @@ import {
   callMethodWithUser,
 } from './mockUser';
 import { addPatternDataIndividual, createPatternPreview } from './testData';
+import { PutObjectCommand } from '@aws-sdk/client-s3';
+import s3Client from '../modules/s3Client';
+import sinon from 'sinon';
+
+const originalAwsBucket = process.env.AWS_BUCKET;
+const validPngDataUri =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4AWP4DwQACfsD/c8LaHIAAAAASUVORK5CYII=';
 
 if (Meteor.isServer) {
   // eslint-disable-next-line func-names
@@ -23,6 +31,7 @@ if (Meteor.isServer) {
     this.timeout(15000);
 
     beforeEach(async function () {
+      process.env.AWS_BUCKET = process.env.AWS_BUCKET || 'test-bucket';
       await unwrapUser();
       await resetDatabase();
       await ensureAllRolesExist();
@@ -40,9 +49,40 @@ if (Meteor.isServer) {
     afterEach(async function () {
       await resetDatabase();
       await unwrapUser();
+      sinon.restore();
+      if (originalAwsBucket === undefined) {
+        delete process.env.AWS_BUCKET;
+      } else {
+        process.env.AWS_BUCKET = originalAwsBucket;
+      }
     });
 
     describe('patternPreview.save method', () => {
+      it('uploads a valid preview through the S3 client and stores its URL', async function () {
+        const user = await stubUser();
+        const patternId = await callMethodWithUser(user._id, 'pattern.add', {
+          ...{ createdBy: user._id },
+          ...addPatternDataIndividual,
+        });
+        const sendStub = sinon.stub(s3Client, 'send').resolves({});
+
+        await callMethodWithUser(user._id, 'patternPreview.save', {
+          _id: patternId,
+          uri: validPngDataUri,
+        });
+
+        const preview = await PatternPreviews.findOneAsync({
+          patternId,
+        });
+        expect(preview).to.exist;
+        expect(preview.url).to.match(
+          /^https:\/\/.+\.s3\..+\.amazonaws\.com\/patternPreviews\//,
+        );
+        expect(preview.key).to.match(/^patternPreviews\//);
+        expect(sendStub.calledOnce).to.equal(true);
+        expect(sendStub.firstCall.args[0]).to.be.instanceOf(PutObjectCommand);
+      });
+
       it('cannot save pattern preview if not logged in', async function () {
         // Create a pattern as a valid user, then log out
         const user = await stubUser();
@@ -108,15 +148,16 @@ if (Meteor.isServer) {
         const otherUser = await stubOtherUser();
         await Roles.createRoleAsync('serviceUser', { unlessExists: true });
         await Roles.addUsersToRolesAsync([otherUser._id], ['serviceUser']);
+        sinon.stub(s3Client, 'send').rejects(new Error('mock S3 failure'));
         const expectedError = async () => {
           await callMethodWithUser(otherUser._id, 'patternPreview.save', {
             _id: patternId,
-            uri: 'a_uri',
+            uri: validPngDataUri,
           });
         };
         await expect(expectedError()).to.be.rejectedWith(
           'save-preview-error',
-          's3.upload',
+          'S3 upload failed',
         );
       });
 

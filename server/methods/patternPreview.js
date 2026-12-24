@@ -6,9 +6,10 @@ import {
   PREVIEW_SCALE,
   PREVIEW_WIDTH,
 } from '../../imports/modules/parameters';
+import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import s3Client, { S3_REGION } from '../modules/s3Client';
 
 const Jimp = require('jimp');
-const AWS = require('aws-sdk');
 const getRandomValues = require('get-random-values');
 
 Meteor.methods({
@@ -86,11 +87,6 @@ Meteor.methods({
         key = `patternPreviews/${createdBy}/${_id}-${urlObfuscator}-preview.png`;
       }
 
-      const s3 = new AWS.S3({
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-      });
-
       // namespacing pattern previews allows us to identify patterns with pattern images
       const params = {
         Bucket: process.env.AWS_BUCKET,
@@ -102,15 +98,18 @@ Meteor.methods({
       };
 
       try {
-        const uploadedImage = await s3.upload(params).promise();
-
-        const { Key, Location } = uploadedImage;
+        await s3Client.send(new PutObjectCommand(params));
+        const encodedKey = key
+          .split('/')
+          .map((part) => encodeURIComponent(part))
+          .join('/');
+        const location = `https://${params.Bucket}.s3.${S3_REGION}.amazonaws.com/${encodedKey}`;
 
         if (!patternPreview) {
           // create new
           return await PatternPreviews.insertAsync({
             patternId: _id,
-            url: Location, // where the file was actually saved
+            url: location,
             key, // relative path to file from bucket address
           });
         }
@@ -120,7 +119,7 @@ Meteor.methods({
           // This should no longer be necessary but is still here just in case there is any pattern without an s3 key
           return PatternPreviews.updateAsync(
             { _id: patternPreview._id },
-            { $set: { url: Location, key: Key }, $unset: { uri: '' } },
+            { $set: { url: location, key }, $unset: { uri: '' } },
           );
         }
 
@@ -133,16 +132,19 @@ Meteor.methods({
         // note you may need to refresh the page to see the new URL
         return PatternPreviews.updateAsync(
           { _id: patternPreview._id },
-          { $set: { url: Location } },
+          { $set: { url: location } },
         );
       } catch (error) {
         throw new Meteor.Error(
           'save-preview-error',
-          'Unable to save pattern preview because s3.upload threw an error',
+          'Unable to save pattern preview because the S3 upload failed',
           error,
         );
       }
     } catch (err) {
+      if (err instanceof Meteor.Error) {
+        throw err;
+      }
       throw new Meteor.Error('save-preview-error', err);
     }
   },
@@ -189,29 +191,22 @@ Meteor.methods({
     await PatternPreviews.removeAsync({ _id });
 
     if (key) {
-      const s3 = new AWS.S3({
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-      });
-
       const params = {
         Bucket: process.env.AWS_BUCKET,
         Key: patternPreview.key,
       };
 
-      s3.deleteObject(
-        params,
-        Meteor.bindEnvironment((error) => {
-          if (error) {
-            console.log('error removing pattern preview from AWS', error);
-          } else {
-            console.log(
-              'successfully removed pattern preview from AWS',
-              process.env.AWS_BUCKET,
-              patternPreview.key,
-            );
-          }
-        }),
+      void s3Client.send(new DeleteObjectCommand(params)).then(
+        () => {
+          console.log(
+            'successfully removed pattern preview from AWS',
+            process.env.AWS_BUCKET,
+            patternPreview.key,
+          );
+        },
+        (error) => {
+          console.log('error removing pattern preview from AWS', error);
+        },
       );
     }
   },

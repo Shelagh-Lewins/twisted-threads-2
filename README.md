@@ -26,14 +26,17 @@ meteor
 
 To send emails, you'll need to provide a valid MAIL_URL.
 
-To save pattern images and preview thumbnails, you'll need to provide AWS credentials.
+Pattern images upload directly to S3 using short-lived presigned POSTs. The
+server uses AWS SDK for JavaScript v3 to create those forms, upload previews,
+verify uploaded images, and delete S3 objects.
 
-Required environment variables for S3 uploads (using AWS SDK):
+Required S3 configuration:
 
-- `AWS_ACCESS_KEY_ID`
-- `AWS_SECRET_ACCESS_KEY`
 - `AWS_BUCKET`
-- (optional) `AWSRegion`
+- `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (unless the AWS credential
+  provider chain supplies credentials, such as an instance role)
+- `AWSRegion` (optional; falls back to `AWS_REGION` or
+  `AWS_DEFAULT_REGION`, then `us-east-1`)
 
 1. If you do not already have a local `.env-test`, copy `.env.template` to `.env-test`.
 2. Enter your mail and any other credentials in `.env-test`. NEVER commit `.env-test` to GitHub.
