@@ -39,7 +39,7 @@
     "meteor-node-stubs": "^1.2.12",
     "moment": "^2.30.1",
     "prop-types": "^15.8.1",
-    "query-string": "^8.2.0",
+    "query-string": "^10.0.1",
     "re-reselect": "^5.1.0",
     "react": "^18.3.1",
     "react-addons-pure-render-mixin": "^15.6.3",
@@ -59,7 +59,7 @@
     "reselect": "^5.1.1",
     "save-svg-as-png": "^1.4.17",
     "simpl-schema": "^1.13.1",
-    "sinon": "^19.0.2",
+    "sinon": "^22.1.0",
     "tinycolor2": "^1.6.0",
     "updeep": "^1.2.4",
     "xml-js": "^1.6.11"
