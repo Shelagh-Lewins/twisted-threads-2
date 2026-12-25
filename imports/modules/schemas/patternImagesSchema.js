@@ -30,6 +30,12 @@ const PatternImagesSchema = new SimpleSchema({
     type: String,
     label: 'Pattern id',
   },
+  quotaSlot: {
+    type: SimpleSchema.Integer,
+    label: 'Quota slot',
+    min: 0,
+    optional: true,
+  },
   url: {
     type: String,
     label: 'Uri',

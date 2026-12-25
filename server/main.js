@@ -5,8 +5,12 @@ import { buildServerLogText } from '../imports/server/modules/utils';
 //import 'meteor/aldeed:collection2/static';
 import 'meteor/aldeed:collection2/static';
 import { Roles } from 'meteor/roles';
+import { startPatternS3ObjectCleanupWorker } from './modules/patternS3ObjectCleanup';
 
 Meteor.startup(() => {
+  if (!Meteor.isTest && process.env.TEST_WATCH !== '1') {
+    startPatternS3ObjectCleanupWorker();
+  }
   (async () => {
     // log whether oplog is enabled
     console.log(
