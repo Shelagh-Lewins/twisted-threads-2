@@ -81,8 +81,7 @@
     "eslint-plugin-react-hooks": "^5.1.0",
     "globals": "^14.0.0",
     "prettier": "^3.7.4",
-    "puppeteer": "^26.3.0",
-    "sass-lint": "^1.13.1"
+    "puppeteer": "^26.3.0"
   },
   "allowScripts": {
     "bcrypt@6.0.0": true
