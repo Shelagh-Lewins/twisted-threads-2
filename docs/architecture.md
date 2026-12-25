@@ -62,6 +62,40 @@ The store is configured in `imports/client/modules/store.js`; reducers are
 combined in `rootReducer.js` (auth, color books, errors, page, pattern, pattern
 images, search, and sets). Redux Thunk handles asynchronous action flows.
 
+## Image processing and uploads
+
+The previous image code used Jimp 0.9.8, whose image-processing dependencies
+were flagged as vulnerable. Updating to Jimp 2.3.1 failed in Meteor with
+`Cannot find module '@jimp/plugin-print/load-font'`; adding the print plugin
+directly did not resolve it. A custom Jimp assembled from core, codecs, and
+resize/rotate plugins (without print support) got past that import, but the
+Meteor app then exposed other bundling/runtime failures: Node filesystem code
+was loaded in the browser, and Jimp's `file-type` dependency could not be
+resolved on the server, even after adding it directly. The custom build also
+failed the preview test, so it was abandoned as part of the Jimp replacement
+work in [issue #136](https://github.com/Shelagh-Lewins/twisted-threads-2/issues/136).
+
+Related upstream reports are [Jimp #1325](https://github.com/jimp-dev/jimp/issues/1325)
+(the same `plugin-print/load-font` error in Jest),
+[Meteor #14402](https://github.com/meteor/meteor/issues/14402) and
+[Meteor #13436](https://github.com/meteor/meteor/issues/13436) (package
+`exports` resolution), and [Meteor PR #13520](https://github.com/meteor/meteor/pull/13520)
+(proposed `exports` support). These are related reports, not confirmation of
+the exact root cause in this app.
+
+The current implementation removes Jimp and separates image processing by
+environment:
+
+- Browser Canvas scales and rotates pattern previews before they are sent to
+  the server; previews are generated vertically but displayed horizontally.
+- On the server, `image-size` checks image dimensions before Sharp decodes and
+  validates the actual image content.
+- Pattern-image uploads go to per-user `.staging/` S3 keys first. The server
+  checks size, format, and decoded pixel limits before copying valid uploads
+  to generated permanent keys. Invalid or orphaned objects are cleaned up
+  directly or through the durable S3 cleanup queue.
+- Pattern previews are validated on the server and stored in S3.
+
 ## Search and filtering starting points
 
 - The navbar autocomplete is `imports/client/components/Search.js`. It
