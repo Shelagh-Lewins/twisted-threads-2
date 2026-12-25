@@ -582,6 +582,59 @@ if (Meteor.isServer) {
         );
       });
 
+      it('preserves a shared S3 object when removing one image reference', async () => {
+        const user = await stubUser({ roles: ['registered'] });
+        const pattern = await createPattern({
+          createdBy: user._id,
+        });
+        const key = 'shared-image.png';
+        const image = await createPatternImage({
+          patternId: pattern._id,
+          createdBy: user._id,
+          key,
+        });
+        const remainingImage = await createPatternImage({
+          patternId: pattern._id,
+          createdBy: user._id,
+          key,
+        });
+        const bucket = process.env.AWS_BUCKET;
+        let signalCleanupComplete;
+        const cleanupComplete = new Promise((resolve) => {
+          signalCleanupComplete = resolve;
+        });
+        const originalRemoveCleanupTask =
+          PatternS3ObjectCleanup.removeAsync.bind(PatternS3ObjectCleanup);
+        sinon
+          .stub(PatternS3ObjectCleanup, 'removeAsync')
+          .callsFake(async (selector, ...args) => {
+            const result = await originalRemoveCleanupTask(selector, ...args);
+            if (selector.bucket === bucket && selector.key === key) {
+              signalCleanupComplete();
+            }
+            return result;
+          });
+
+        await callMethodWithUser(user._id, 'patternImages.remove', {
+          _id: image._id,
+        });
+        await cleanupComplete;
+
+        expect(await PatternImages.findOneAsync({ _id: image._id })).to.not
+          .exist;
+        expect(
+          await PatternImages.findOneAsync({ _id: remainingImage._id }),
+        ).to.exist;
+        expect(
+          s3SendStub
+            .getCalls()
+            .some(([command]) => command instanceof DeleteObjectCommand),
+        ).to.equal(false);
+        expect(
+          await PatternS3ObjectCleanup.findOneAsync({ bucket, key }),
+        ).to.not.exist;
+      });
+
       it('clears a stale quota reservation before removing its image', async () => {
         const user = await stubUser({ roles: ['registered'] });
         const pattern = await createPattern({

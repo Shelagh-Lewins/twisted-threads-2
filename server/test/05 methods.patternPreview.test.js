@@ -430,6 +430,62 @@ if (Meteor.isServer) {
           'remove-pattern-preview-not-created-by-user',
         );
       });
+
+      it('preserves a shared S3 object when removing one preview reference', async function () {
+        const user = await stubUser();
+        const patternId = await callMethodWithUser(user._id, 'pattern.add', {
+          ...{ createdBy: user._id },
+          ...addPatternDataIndividual,
+        });
+        const bucket = process.env.AWS_BUCKET;
+        const key = `patternPreviews/${user._id}/shared-preview.png`;
+        const preview = await createPatternPreview({
+          patternId,
+          url: `https://${bucket}.s3.${S3_REGION}.amazonaws.com/${key}`,
+          key,
+        });
+        const remainingPreview = await createPatternPreview({
+          patternId,
+          url: `https://${bucket}.s3.${S3_REGION}.amazonaws.com/${key}`,
+          key,
+        });
+        const sendStub = sinon.stub(s3Client, 'send').resolves({});
+        let signalCleanupComplete;
+        const cleanupComplete = new Promise((resolve) => {
+          signalCleanupComplete = resolve;
+        });
+        const originalRemoveCleanupTask =
+          PatternS3ObjectCleanup.removeAsync.bind(PatternS3ObjectCleanup);
+        sinon
+          .stub(PatternS3ObjectCleanup, 'removeAsync')
+          .callsFake(async (selector, ...args) => {
+            const result = await originalRemoveCleanupTask(selector, ...args);
+            if (selector.bucket === bucket && selector.key === key) {
+              signalCleanupComplete();
+            }
+            return result;
+          });
+
+        await callMethodWithUser(user._id, 'patternPreview.remove', {
+          _id: preview._id,
+        });
+        await cleanupComplete;
+
+        expect(
+          await PatternPreviews.findOneAsync({ _id: preview._id }),
+        ).to.not.exist;
+        expect(
+          await PatternPreviews.findOneAsync({ _id: remainingPreview._id }),
+        ).to.exist;
+        expect(
+          sendStub
+            .getCalls()
+            .some(([command]) => command instanceof DeleteObjectCommand),
+        ).to.equal(false);
+        expect(
+          await PatternS3ObjectCleanup.findOneAsync({ bucket, key }),
+        ).to.not.exist;
+      });
     });
   });
 }

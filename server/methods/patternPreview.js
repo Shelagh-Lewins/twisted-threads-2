@@ -328,9 +328,7 @@ Meteor.methods({
 
       await registerPermanentS3Object(params.Bucket, params.Key);
       await PatternPreviews.removeAsync({ _id });
-      void deletePermanentS3Object(params.Bucket, params.Key, {
-        alreadyUnreferenced: true,
-      }).catch((error) => {
+      void deletePermanentS3Object(params.Bucket, params.Key).catch((error) => {
         console.error(
           `Unable to schedule cleanup for pattern preview object ${params.Key}:`,
           error,

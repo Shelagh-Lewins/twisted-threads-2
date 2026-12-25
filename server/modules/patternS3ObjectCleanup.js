@@ -130,43 +130,37 @@ export async function completePermanentS3ObjectUpload(bucket, key) {
   }
 }
 
-export async function deletePermanentS3Object(
-  bucket,
-  key,
-  { alreadyUnreferenced = false } = {},
-) {
-  if (!alreadyUnreferenced) {
-    try {
-      const image = await PatternImages.findOneAsync(
-        { key },
-        { fields: { _id: 1 } },
-      );
-      const preview = image
-        ? null
-        : await PatternPreviews.findOneAsync(
-            { key },
-            { fields: { _id: 1 } },
-          );
-      if (image || preview) {
-        await completePermanentS3ObjectUpload(bucket, key);
-        return;
-      }
-    } catch (error) {
-      try {
-        await enqueueCleanup(bucket, key, error);
-      } catch (queueError) {
-        console.error(
-          `Unable to schedule cleanup for S3 object ${key}:`,
-          queueError,
+export async function deletePermanentS3Object(bucket, key) {
+  try {
+    const image = await PatternImages.findOneAsync(
+      { key },
+      { fields: { _id: 1 } },
+    );
+    const preview = image
+      ? null
+      : await PatternPreviews.findOneAsync(
+          { key },
+          { fields: { _id: 1 } },
         );
-        throw queueError;
-      }
-      console.error(
-        `Unable to verify S3 object ${key}; cleanup was queued:`,
-        error,
-      );
+    if (image || preview) {
+      await completePermanentS3ObjectUpload(bucket, key);
       return;
     }
+  } catch (error) {
+    try {
+      await enqueueCleanup(bucket, key, error);
+    } catch (queueError) {
+      console.error(
+        `Unable to schedule cleanup for S3 object ${key}:`,
+        queueError,
+      );
+      throw queueError;
+    }
+    console.error(
+      `Unable to verify S3 object ${key}; cleanup was queued:`,
+      error,
+    );
+    return;
   }
 
   try {
