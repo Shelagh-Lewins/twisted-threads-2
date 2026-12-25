@@ -75,7 +75,9 @@ Twisted Threads 2 is a web application for tablet weaving built with Meteor, Rea
 
 ### Image Processing
 
-- **Jimp:** 0.9.8 (server-side image manipulation)
+- **Sharp:** 0.35.6 (server-side image validation and decoding)
+- **image-size:** 2.4.0 (image dimension detection)
+- Browser Canvas for pattern preview resizing and rotation
 - **save-svg-as-png:** 1.4.17
 
 ### Utilities

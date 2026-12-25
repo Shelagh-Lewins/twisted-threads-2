@@ -1,16 +1,95 @@
 import { check } from 'meteor/check';
 import {
+  insertPatternImageWithReservedSlot,
+  releasePatternImageSlotForImage,
+} from '../modules/patternImageUploadReservations';
+import {
+  completePermanentS3ObjectUpload,
+  deletePermanentS3Object,
+  keepPermanentS3ObjectLeaseAlive,
+  registerPermanentS3Object,
+} from '../modules/patternS3ObjectCleanup';
+import {
   checkUserCanAddPatternImage,
   nonEmptyStringCheck,
 } from '../../imports/server/modules/utils';
 import { PatternImages, Patterns } from '../../imports/modules/collection';
 import updateActionsLog from '../../imports/server/modules/actionsLog';
-import { DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import s3Client, { S3_REGION } from '../modules/s3Client';
 
-const Jimp = require('jimp');
 const moment = require('moment');
+const { randomBytes } = require('crypto');
+const { imageSize } = require('image-size');
+const sharp = require('sharp');
+
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+const MAX_IMAGE_PIXELS = 40_000_000;
+const IMAGE_FORMATS = {
+  gif: { contentType: 'image/gif', extension: 'gif', sharpFormat: 'gif' },
+  jpg: { contentType: 'image/jpeg', extension: 'jpg', sharpFormat: 'jpeg' },
+  png: { contentType: 'image/png', extension: 'png', sharpFormat: 'png' },
+};
+
+async function deleteS3Object(bucket, key) {
+  try {
+    await s3Client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  } catch (error) {
+    console.error(
+      `Unable to remove pattern image object ${key} from S3:`,
+      error,
+    );
+  }
+}
+
+function getS3ObjectUrl(urlObj, bucket, region, key) {
+  const pathStyleHosts = [
+    `s3.${region}.amazonaws.com`,
+    `s3-${region}.amazonaws.com`,
+  ];
+  const keySegments = key.split('/');
+  const pathSegments = pathStyleHosts.includes(urlObj.hostname)
+    ? [bucket, ...keySegments]
+    : keySegments;
+
+  return `${urlObj.origin}/${pathSegments.map(encodeURIComponent).join('/')}`;
+}
+
+async function validateImage(buffer, contentType) {
+  const dimensions = imageSize(buffer);
+  const format = IMAGE_FORMATS[dimensions.type];
+
+  if (
+    !format ||
+    format.contentType !== contentType ||
+    dimensions.width * dimensions.height > MAX_IMAGE_PIXELS
+  ) {
+    throw new Error('Image format or dimensions are not allowed');
+  }
+
+  const decoder = sharp(buffer, {
+    animated: true,
+    failOn: 'warning',
+    limitInputPixels: MAX_IMAGE_PIXELS,
+  });
+  const metadata = await decoder.metadata();
+  const pages = metadata.pages || 1;
+
+  if (
+    metadata.format !== format.sharpFormat ||
+    dimensions.width * dimensions.height * pages > MAX_IMAGE_PIXELS
+  ) {
+    throw new Error('Image format or dimensions are not allowed');
+  }
+
+  await decoder.stats();
+  return dimensions;
+}
 
 Meteor.methods({
   'patternImages.getPresignedPost': async function ({
@@ -51,20 +130,27 @@ Meteor.methods({
     }
 
     // Validate file type
-    const allowedTypes = ['image/png', 'image/jpeg', 'image/gif'];
-    if (!allowedTypes.includes(fileType)) {
+    const imageFormat = Object.values(IMAGE_FORMATS).find(
+      ({ contentType: allowedContentType }) =>
+        allowedContentType === fileType,
+    );
+    if (!imageFormat) {
       throw new Meteor.Error(
         'invalid-file-type',
         'Only PNG, JPEG, and GIF images are allowed',
       );
     }
 
-    // Keep uploaded image keys namespaced by user.
-    const parts = fileName.split('.');
-    const extension = parts.pop();
-    let name = parts.join('');
-    name = name.replace(/\s/g, '_'); // replace spaces with underscore
-    const key = `${this.userId}/${name.slice(0, 30)}-${moment().valueOf().toString()}.${extension}`;
+    // Stage each upload under a unique, user-scoped key.
+    const name = fileName
+      .split(/[\\/]/)
+      .pop()
+      .replace(/\.[^.]*$/, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .slice(0, 30);
+    const safeName = name || 'image';
+    const uploadId = randomBytes(16).toString('hex');
+    const key = `.staging/${this.userId}/${safeName}-${uploadId}.${imageFormat.extension}`;
 
     // Create presigned POST
     const bucket = process.env.AWS_BUCKET;
@@ -78,7 +164,7 @@ Meteor.methods({
         'Content-Type': fileType,
       },
       Conditions: [
-        ['content-length-range', 0, 2 * 1024 * 1024], // 2MB max
+        ['content-length-range', 0, MAX_IMAGE_SIZE], // 2MB max
         { acl: 'public-read' },
         { 'Content-Type': fileType },
       ],
@@ -104,9 +190,10 @@ Meteor.methods({
     }
   },
   'patternImages.add': async function ({ _id, downloadUrl }) {
-    // log the url of an uploaded pattern image to the database
+    // Validate the staged upload before storing it under a permanent key.
     check(_id, nonEmptyStringCheck);
     check(downloadUrl, nonEmptyStringCheck);
+    this.unblock();
 
     const { error } = await checkUserCanAddPatternImage(_id, this.userId);
 
@@ -114,7 +201,7 @@ Meteor.methods({
       throw error;
     }
 
-    // Log successful upload action for rate limiting
+    // Count the upload attempt before downloading and decoding the image.
     await updateActionsLog('imageUploaded');
 
     // Parse and validate the download URL to extract the key
@@ -156,16 +243,42 @@ Meteor.methods({
       key = key.slice(bucket.length + 1);
     }
 
-    // Validate key belongs to current user
-    if (!key.startsWith(`${this.userId}/`)) {
+    const stagingPrefix = `.staging/${this.userId}/`;
+    if (!key.startsWith(stagingPrefix)) {
       throw new Meteor.Error(
         'invalid-key-format',
-        'Image key does not belong to current user',
+        'Image key is not a staging key for the current user',
+      );
+    }
+
+    const stagingFileName = key.slice(stagingPrefix.length);
+    if (
+      !key.startsWith(stagingPrefix) ||
+      !/^[a-zA-Z0-9_-]{1,30}-[a-f0-9]{32}\.(png|jpg|gif)$/.test(
+        stagingFileName,
+      )
+    ) {
+      throw new Meteor.Error(
+        'invalid-key-format',
+        'Image key is not a valid staging key',
+      );
+    }
+
+    if (
+      urlObj.protocol !== 'https:' ||
+      urlObj.port ||
+      urlObj.username ||
+      urlObj.password
+    ) {
+      throw new Meteor.Error(
+        'invalid-download-url',
+        'Download URL must use HTTPS without credentials or a custom port',
       );
     }
 
     // Verify file exists on S3 and check its size
     let fileSize;
+    let contentType;
     try {
       const headData = await s3Client.send(
         new HeadObjectCommand({
@@ -175,8 +288,10 @@ Meteor.methods({
       );
 
       fileSize = headData.ContentLength;
+      contentType = headData.ContentType;
 
-      if (fileSize > 2 * 1024 * 1024) {
+      if (fileSize > MAX_IMAGE_SIZE) {
+        await deleteS3Object(bucket, key);
         throw new Meteor.Error(
           'file-too-large',
           'Uploaded file exceeds 2MB limit',
@@ -197,78 +312,154 @@ Meteor.methods({
       }
       // Log and throw other S3 errors
       console.error('S3 headObject error:', error);
+      await deleteS3Object(bucket, key);
       throw new Meteor.Error(
         's3-verification-error',
         'Failed to verify uploaded file',
       );
     }
 
-    let imageId;
-
-    const currentImage = await PatternImages.findOneAsync({ key });
-
-    if (!currentImage) {
-      // add the new object to the PatternImages collection
-      imageId = await PatternImages.insertAsync({
-        url: downloadUrl,
-        key,
-        caption: '',
-        createdAt: moment().valueOf(), // current time
-        createdBy: Meteor.userId(),
-        patternId: _id,
-      });
-      // return imageId;
-    } else {
-      // uploading a new version of an existing file, just update "created_at"
-      // this is just here in case we add an "update existing picture" function. The generated keys ought to be unique otherwise.
-      imageId = await PatternImages.findOneAsync(
-        { key },
-        { fields: { _id: 1 } },
-      );
-      await PatternImages.updateAsync(
-        { _id: imageId },
-        {
-          $set: {
-            createdAt: moment().valueOf(),
-          },
-        },
+    let imageBuffer;
+    try {
+      const response = await fetch(downloadUrl);
+      if (!response.ok) {
+        throw new Error(
+          `Unable to download uploaded image for validation: HTTP ${response.status}`,
+        );
+      }
+      imageBuffer = Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      console.error('Unable to download uploaded image for validation:', error);
+      await deleteS3Object(bucket, key);
+      throw new Meteor.Error(
+        'image-download-error',
+        'Unable to read the uploaded image for validation',
       );
     }
 
-    // find the image height and width
-    // eslint-disable-next-line no-unused-vars
-    const newImage = new Jimp(
-      downloadUrl,
-      Meteor.bindEnvironment(async (error1, image) => {
-        if (error1) {
-          console.error('Jimp error processing image:', error1);
-          // Mark image as having processing error
-          await PatternImages.updateAsync(
-            { _id: imageId },
-            {
-              $set: {
-                processingError: true,
-              },
-            },
-          );
-        } else {
-          const { height, width } = image.bitmap;
+    let dimensions;
+    try {
+      if (imageBuffer.length > MAX_IMAGE_SIZE) {
+        throw new Error('Uploaded image exceeds the 2MB limit');
+      }
+      dimensions = await validateImage(imageBuffer, contentType);
+    } catch (error) {
+      console.warn('Uploaded pattern image failed validation:', error.message);
+      await deleteS3Object(bucket, key);
+      throw new Meteor.Error(
+        'invalid-image-data',
+        'Uploaded image must be a valid PNG, JPEG, or GIF no larger than 40 MP',
+      );
+    }
 
-          await PatternImages.updateAsync(
-            { _id: imageId },
-            {
-              $set: {
-                height,
-                width,
-                processingError: false,
-              },
-            },
+    const permanentKey =
+      `${this.userId}/${randomBytes(16).toString('hex')}.${dimensions.type}`;
+    const permanentUrl = getS3ObjectUrl(urlObj, bucket, region, permanentKey);
+
+    try {
+      await registerPermanentS3Object(bucket, permanentKey);
+    } catch (error) {
+      console.error(
+        `Unable to register permanent image object ${permanentKey} for cleanup:`,
+        error,
+      );
+      await deleteS3Object(bucket, key);
+      throw new Meteor.Error(
+        'image-storage-error',
+        'Unable to prepare storage for the validated image',
+      );
+    }
+
+    const cleanupLease = keepPermanentS3ObjectLeaseAlive(
+      bucket,
+      permanentKey,
+    );
+    try {
+      try {
+        await s3Client.send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: permanentKey,
+            Body: imageBuffer,
+            ContentType: contentType,
+            ACL: 'public-read',
+          }),
+        );
+      } catch (error) {
+        console.error('Unable to store validated pattern image in S3:', error);
+        try {
+          await deletePermanentS3Object(bucket, permanentKey);
+        } catch (cleanupError) {
+          console.error(
+            `Unable to schedule cleanup for pattern image object ${permanentKey}:`,
+            cleanupError,
           );
         }
-      }),
-    );
+        await deleteS3Object(bucket, key);
+        throw new Meteor.Error(
+          'image-storage-error',
+          'Unable to store the validated image',
+        );
+      }
 
-    return imageId;
+      let imageId;
+      try {
+        const { error, limit } = await checkUserCanAddPatternImage(
+          _id,
+          this.userId,
+          { returnLimit: true },
+        );
+        if (error) {
+          throw error;
+        }
+
+        await cleanupLease.renew();
+        imageId = await insertPatternImageWithReservedSlot(
+          _id,
+          limit,
+          (quotaSlot) =>
+            PatternImages.insertAsync({
+              url: permanentUrl,
+              key: permanentKey,
+              caption: '',
+              createdAt: moment().valueOf(), // current time
+              createdBy: this.userId,
+              patternId: _id,
+              height: dimensions.height,
+              width: dimensions.width,
+              quotaSlot,
+            }),
+        );
+        await cleanupLease.renew();
+        await completePermanentS3ObjectUpload(bucket, permanentKey);
+      } catch (error) {
+        if (imageId) {
+          try {
+            await PatternImages.removeAsync({ _id: imageId });
+          } catch (rollbackError) {
+            console.error(
+              `Unable to roll back pattern image ${imageId} after losing its S3 upload lease:`,
+              rollbackError,
+            );
+          }
+        }
+        try {
+          await deletePermanentS3Object(bucket, permanentKey);
+        } catch (cleanupError) {
+          console.error(
+            `Unable to schedule cleanup for pattern image object ${permanentKey}:`,
+            cleanupError,
+          );
+        }
+        await deleteS3Object(bucket, key);
+        throw error;
+      }
+
+      await deleteS3Object(bucket, key);
+      return imageId;
+    } finally {
+      cleanupLease.stop();
+    }
   },
   'patternImages.remove': async function ({ _id }) {
     // remove an uploaded pattern image from AWS and the database
@@ -308,25 +499,32 @@ Meteor.methods({
       );
     }
 
-    await PatternImages.removeAsync({ _id });
+    if (Number.isInteger(patternImage.quotaSlot)) {
+      await releasePatternImageSlotForImage(
+        patternImage.patternId,
+        patternImage.quotaSlot,
+      );
+    }
 
     const params = {
       Bucket: process.env.AWS_BUCKET,
       Key: patternImage.key,
     };
 
-    void s3Client.send(new DeleteObjectCommand(params)).then(
-      () => {
-        console.log(
-          'successfully removed pattern image from AWS',
-          process.env.AWS_BUCKET,
-          patternImage.key,
-        );
-      },
-      (error) => {
-        console.log('error removing pattern image from AWS', error);
-      },
-    );
+    await registerPermanentS3Object(params.Bucket, params.Key);
+    try {
+      await PatternImages.removeAsync({ _id });
+    } catch (error) {
+      await completePermanentS3ObjectUpload(params.Bucket, params.Key);
+      throw error;
+    }
+
+    void deletePermanentS3Object(params.Bucket, params.Key).catch((error) => {
+      console.error(
+        `Unable to schedule cleanup for pattern image object ${params.Key}:`,
+        error,
+      );
+    });
   },
   'patternImages.editCaption': async function ({ _id, fieldValue }) {
     check(_id, nonEmptyStringCheck);

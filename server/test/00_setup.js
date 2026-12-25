@@ -14,6 +14,8 @@ import {
   PatternPreviews,
   PatternImages,
 } from '../../imports/modules/collection';
+import PatternImageUploadReservations from '../modules/patternImageUploadReservations';
+import PatternS3ObjectCleanup from '../modules/patternS3ObjectCleanup';
 import { Roles } from 'meteor/roles';
 import { ROLES } from '../../imports/modules/parameters';
 import { asyncForEach } from '../../imports/server/modules/utils';
@@ -33,6 +35,8 @@ export async function resetDatabase() {
     ActionsLog,
     PatternPreviews,
     PatternImages,
+    PatternImageUploadReservations,
+    PatternS3ObjectCleanup,
     Meteor.users,
     Meteor.roleAssignment,
     Meteor.roles,

@@ -231,8 +231,13 @@ export const checkUserCanCreatePattern = async (userId) => {
 };
 
 // check whether the current logged in user can add an image to a pattern
-export const checkUserCanAddPatternImage = async (patternId, userId) => {
+export const checkUserCanAddPatternImage = async (
+  patternId,
+  userId,
+  { returnLimit = false } = {},
+) => {
   let error;
+  let limit;
 
   // user must be logged in
   if (!userId) {
@@ -273,7 +278,7 @@ export const checkUserCanAddPatternImage = async (patternId, userId) => {
         }
       });
 
-      const limit = Math.max(...limits); // user can create the largest number of images of any role they have
+      limit = Math.max(...limits); // user can create the largest number of images of any role they have
 
       if (numberOfImages >= limit) {
         error = new Meteor.Error(
@@ -284,10 +289,12 @@ export const checkUserCanAddPatternImage = async (patternId, userId) => {
     }
   }
 
-  return {
+  const result = {
     error,
     value: !error,
   };
+
+  return returnLimit ? { ...result, limit } : result;
 };
 
 // check whether the current logged in user can create a color book
