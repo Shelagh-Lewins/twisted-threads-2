@@ -1,6 +1,6 @@
 // use Puppeteer to log in and visit an array of patterns by _id, for long enough to generate and save the pattern preview
 // an array of _id is loaded from environment variable as a string of comma separated
-// run this file from a bash file e.g. generatePatternPreviews.sh which first saves the pattern _id array
+// Run with meteor node from a bash file, e.g. generatePatternPreviews.sh, which first saves the pattern _id array.
 const puppeteer = require('puppeteer');
 
 (async () => {
