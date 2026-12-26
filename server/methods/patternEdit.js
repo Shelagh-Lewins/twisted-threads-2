@@ -532,54 +532,6 @@ Meteor.methods({
                   setFields.numberOfRows = resultingNumberOfRows;
                   modifier.$inc = { layoutRevision: 1 };
                   nextPattern.numberOfRows = resultingNumberOfRows;
-
-                  for (const borderKey of ['leftBorder', 'rightBorder']) {
-                    const border = pattern[borderKey];
-                    if (!border || border.numberOfTablets === 0) continue;
-
-                    if (border.weavingInstructions.length === numberOfRows) {
-                      if (
-                        !areValidWeavingRows(
-                          border.weavingInstructions,
-                          0,
-                          border.weavingInstructions.length,
-                          border.numberOfTablets,
-                          holes,
-                        )
-                      ) {
-                        throw new Meteor.Error(
-                          'pattern-edit-invalid-chart',
-                          'The border weaving chart contains invalid rows and could not be repaired automatically.',
-                        );
-                      }
-                      const borderWeavingInstructions = insertBorderRows(
-                        border,
-                        resultingNumberOfRows - numberOfRows,
-                        numberOfRows,
-                      );
-                      setFields[`${borderKey}.weavingInstructions`] =
-                        borderWeavingInstructions;
-                      nextPattern[borderKey] = {
-                        ...border,
-                        weavingInstructions: borderWeavingInstructions,
-                      };
-                    } else if (
-                      border.weavingInstructions.length !==
-                        resultingNumberOfRows ||
-                      !areValidWeavingRows(
-                        border.weavingInstructions,
-                        0,
-                        border.weavingInstructions.length,
-                        border.numberOfTablets,
-                        holes,
-                      )
-                    ) {
-                      throw new Meteor.Error(
-                        'pattern-edit-invalid-chart',
-                        'The border weaving chart does not match the main chart and could not be repaired automatically.',
-                      );
-                    }
-                  }
                 }
 
                 const updatedCount = await updatePatternAndDerivedFields(
