@@ -1,0 +1,8 @@
+{
+  "name": "twisted-threads-maintenance-scripts",
+  "private": true,
+  "version": "1.0.0",
+  "devDependencies": {
+    "puppeteer": "26.3.0"
+  }
+}
