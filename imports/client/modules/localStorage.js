@@ -9,7 +9,7 @@ const LS_PREFIX = 'twistedthreads';
 export const setLocalStorageItem = (key, item) => {
 	try {
 		localStorage.setItem(`${LS_PREFIX}${key}`, item);
-	} catch (err) {
+	} catch {
 		return '';
 	}
 };
@@ -17,7 +17,7 @@ export const setLocalStorageItem = (key, item) => {
 export const getLocalStorageItem = (key) => {
 	try {
 		return localStorage.getItem(`${LS_PREFIX}${key}`);
-	} catch (err) {
+	} catch {
 		return '';
 	}
 };

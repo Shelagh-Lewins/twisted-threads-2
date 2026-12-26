@@ -1,5 +1,3 @@
-/* eslint-env mocha */
-
 // Testing publications by calling publication handlers directly
 // This approach tests the actual security logic without depending on PublicationCollector
 
@@ -74,7 +72,7 @@ const patternFields = patternsFields.concat([
 ]);
 
 if (Meteor.isServer) {
-  // eslint-disable-next-line func-names
+
   describe('test publications', function () {
     this.timeout(15000);
     beforeEach(async () => {

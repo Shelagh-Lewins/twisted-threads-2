@@ -1,6 +1,3 @@
-/* eslint-env mocha */
-/* eslint-env mocha */
-
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
 import { assert, expect } from 'chai';
 import { Roles } from 'meteor/roles';
@@ -32,7 +29,7 @@ if (Meteor.isServer) {
         const { methods } = require('../methods/colorBook');
         const context = { userId: owner._id };
         const addStub = sinon.stub(methods, 'colorBook.add').resolves('fakeId');
-        const newId = await methods['colorBook.copy'].apply(context, [
+        await methods['colorBook.copy'].apply(context, [
           colorBook._id,
         ]);
         sinon.assert.calledOnce(addStub);
@@ -114,7 +111,7 @@ if (Meteor.isServer) {
         const { methods } = require('../methods/colorBook');
         const context = { userId: owner._id };
         const addStub = sinon.stub(methods, 'colorBook.add').resolves('fakeId');
-        const newId = await methods['colorBook.copy'].apply(context, [
+        await methods['colorBook.copy'].apply(context, [
           colorBook._id,
         ]);
         sinon.assert.calledOnce(addStub);

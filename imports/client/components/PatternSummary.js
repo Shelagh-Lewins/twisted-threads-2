@@ -53,7 +53,7 @@ function PatternSummary(props) {
   };
 
   const handleClickButtonRemove = () => {
-    const response = confirm(`Do you want to delete the pattern "${name}"?`); // eslint-disable-line no-restricted-globals
+    const response = confirm(`Do you want to delete the pattern "${name}"?`);
 
     if (response === true) {
       dispatch(removePattern(_id));
@@ -90,10 +90,8 @@ function PatternSummary(props) {
   );
 
   const tags = tagTexts.map((text, index) => (
-    <span
-      className='tag'
-      key={`tag-${index}`} // eslint-disable-line react/no-array-index-key
-    >
+
+    <span className='tag' key={`tag-${index}`}>
       {text}
     </span>
   ));

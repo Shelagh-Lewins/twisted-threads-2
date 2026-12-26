@@ -63,6 +63,7 @@ const BasicForm = (props) => {
           key={identifier}
           style={{ backgroundColor: colors[i] }}
         >
+          <span className='visually-hidden'>Color swatch {color}</span>
           <input
             id={identifier}
             name={identifier}

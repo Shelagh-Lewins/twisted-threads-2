@@ -77,7 +77,6 @@ class Account extends Component {
       isAuthenticated,
       isVerified,
       userEmail,
-      username,
       verificationEmailSent,
     } = this.props;
 
@@ -152,10 +151,10 @@ class Account extends Component {
                 );
               }}
             >
-              <label>user id: </label>
+              <label htmlFor='add-user-id'>user id: </label>
               <input type='text' id='add-user-id' name='add-user-id' />
               <br />
-              <label>role: </label>
+              <label htmlFor='add-user-role'>role: </label>
               <input type='text' id='add-user-role' name='add-user-role' />
               <br />
               <Button color='secondary' type='submit'>
@@ -183,10 +182,10 @@ class Account extends Component {
                 );
               }}
             >
-              <label>user id: </label>
+              <label htmlFor='remove-user-id'>user id: </label>
               <input type='text' id='remove-user-id' name='remove-user-id' />
               <br />
-              <label>role: </label>
+              <label htmlFor='remove-user-role'>role: </label>
               <input
                 type='text'
                 id='remove-user-role'

@@ -74,7 +74,7 @@ Meteor.startup(() => {
 
     // make sure the current user has correct role based on whether their email address is verified
     Meteor.users.find().observeChanges({
-      // eslint-disable-next-line object-shorthand
+
       changed: async function (_id) {
         const user = await Meteor.users.findOneAsync({ _id });
         if (!user) {
@@ -87,8 +87,8 @@ Meteor.startup(() => {
           } else {
             await Roles.removeUsersFromRolesAsync(_id, ['verified']);
           }
-        } catch (err) {
-          console.log(`error checking roles for user ${_id}`);
+        } catch (error) {
+          console.error(`error checking roles for user ${_id}`, error);
         }
       },
     });

@@ -14,21 +14,22 @@
 // combine error type and message to give more information
 const buildString = (key, error) => `${key}: ${error}`;
 
-export default function (errors) {
-	const messageArray = [];
-	Object.keys(errors).forEach((key) => {
-		const error = errors[key];
+export default function formatErrorMessages(errors) {
+  const messageArray = [];
+  Object.keys(errors).forEach((key) => {
+    const error = errors[key];
 
-		if (typeof error === 'string') {
-			messageArray.push(buildString(key, error)); // plain string error
-		} else { // array of errors
-			error.map((item) => { // eslint-disable-line array-callback-return
-				messageArray.push(buildString(key, item));
-			});
-		}
-	});
+    if (typeof error === 'string') {
+      messageArray.push(buildString(key, error)); // plain string error
+    } else {
+      // array of errors
+      error.map((item) => {
+        messageArray.push(buildString(key, item));
+      });
+    }
+  });
 
-	const message = messageArray.join(' ');
+  const message = messageArray.join(' ');
 
-	return message;
+  return message;
 }

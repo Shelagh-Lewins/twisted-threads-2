@@ -1,6 +1,5 @@
 // --- SETS TAGS TESTS ---
 describe('tags on sets', () => {
-  let setId;
   beforeEach(async function () {
     await ensureAllRolesExist();
     // Always create a fresh set for each test, except for not-logged-in test
@@ -14,7 +13,7 @@ describe('tags on sets', () => {
         'pattern.add',
         addPatternDataIndividual,
       );
-      setId = await callMethodWithUser(user._id, 'set.add', {
+      await callMethodWithUser(user._id, 'set.add', {
         patternId,
         name: 'Test Set',
       });
@@ -173,7 +172,6 @@ describe('tags on sets', () => {
     assert.equal(updatedSet.tags.indexOf(tagText), -1);
   });
 });
-/* eslint-env mocha */
 // test for tags methods
 
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
@@ -197,7 +195,7 @@ import { addPatternDataIndividual } from './testData';
 
 if (Meteor.isServer) {
   describe('test methods for tags', function testTagMethods() {
-    // eslint-disable-line func-names
+
     this.timeout(15000);
 
     beforeEach(async function () {

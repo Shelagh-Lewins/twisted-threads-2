@@ -1,4 +1,3 @@
-/* eslint-env mocha */
 // test for edit pattern method, which is a large beast
 // we are testing permissions, which apply to all edit operations
 // and checking that one edit operation succeeds
@@ -19,21 +18,17 @@ import {
   unwrapUser,
   callMethodWithUser,
 } from './mockUser';
-import {
-  addPatternDataIndividual,
-  createPattern,
-  createBrokenTwillPattern,
-} from './testData';
+import { addPatternDataIndividual, createBrokenTwillPattern } from './testData';
 const {
   getPatternDerivedFields,
 } = require('../../imports/modules/patternDerivedFields');
 
 if (Meteor.isServer) {
   describe('test edit method for patterns', function testEditMethod() {
-    // eslint-disable-line func-names
     // We use callMethodWithUser to test methods that require a logged-in user
     // This helper directly invokes the method handler with proper context including userId
     // For testing "not logged in" scenarios, we use Meteor.callAsync with no user stub
+
     this.timeout(15000);
     beforeEach(async () => {
       unwrapUser(); // Clean up any existing stubs

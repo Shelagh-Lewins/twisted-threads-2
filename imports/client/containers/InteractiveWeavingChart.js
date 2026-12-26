@@ -235,7 +235,7 @@ class InteractiveWeavingChart extends PureComponent {
     const { numberOfRows } = this.props;
     const response = confirm(
       `Are you sure you want to jump to row ${numberOfRows - selectedRow}?`,
-    ); // eslint-disable-line no-restricted-globals
+    );
 
     if (response === true) {
       this.setSelectedRow(selectedRow);
@@ -248,7 +248,6 @@ class InteractiveWeavingChart extends PureComponent {
       dispatch,
       errors,
       numberOfRows,
-      numberOfTablets,
       combinedNumberOfTablets,
       isLoading,
     } = this.props;

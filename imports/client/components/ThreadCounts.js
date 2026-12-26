@@ -13,6 +13,10 @@ import { SVGPaletteEmpty } from '../modules/svg';
 import Palette from './Palette';
 import './ThreadCounts.scss';
 
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
+
 function ThreadCounts(props) {
   const {
     _id,

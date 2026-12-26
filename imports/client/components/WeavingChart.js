@@ -3,7 +3,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { Roles } from 'meteor/roles';
-import WeavingChartCell from './WeavingChartCell';
+import ConnectedWeavingChartCell from './WeavingChartCell';
 import FreehandChartCell from './FreehandChartCell';
 import VerticalGuides from './VerticalGuides';
 import ShowGuideForTabletCell from './ShowGuideForTabletCell';
@@ -13,15 +13,9 @@ import { editTabletGuides } from '../modules/pattern';
 import './Threading.scss';
 import './WeavingChart.scss';
 
-// row and tablet have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
-/* eslint-disable react/no-array-index-key */
-
-// the weaving cell is only given button functionality when editing
-// but eslint doesn't pick this up
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
-/* eslint-disable jsx-a11y/no-static-element-interactions */
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
 
 function WeavingChart(props) {
   const {
@@ -62,7 +56,12 @@ function WeavingChart(props) {
         <FreehandChartCell rowIndex={rowIndex} tabletIndex={tabletIndex} />
       );
     } else {
-      cell = <WeavingChartCell rowIndex={rowIndex} tabletIndex={tabletIndex} />;
+      cell = (
+        <ConnectedWeavingChartCell
+          rowIndex={rowIndex}
+          tabletIndex={tabletIndex}
+        />
+      );
     }
 
     return (

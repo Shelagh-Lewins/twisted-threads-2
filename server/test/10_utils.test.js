@@ -183,7 +183,7 @@ describe('utils.js basic unit tests', () => {
 
     it('should only update owners of provided setIds', async () => {
       // user1: 1 set, user2: 2 sets
-      const set1 = await createSetForUser({
+      await createSetForUser({
         user: user1,
         publicPatternsCount: 2,
       });
@@ -191,7 +191,7 @@ describe('utils.js basic unit tests', () => {
         user: user2,
         publicPatternsCount: 1,
       });
-      const set3 = await createSetForUser({
+      await createSetForUser({
         user: user2,
         publicPatternsCount: 0,
       });
@@ -388,10 +388,9 @@ describe('utils.js basic unit tests', () => {
   // Add more tests for other exported functions as needed
 
   describe('checkUserCanAddPatternImage', () => {
-    let stubUser, unwrapUser, addPatternDataIndividual;
+    let stubUser, unwrapUser;
     before(() => {
       ({ stubUser, unwrapUser } = require('./mockUser'));
-      ({ addPatternDataIndividual } = require('./testData'));
     });
 
     afterEach(async () => {

@@ -261,7 +261,7 @@ Home.propTypes = {
   users: PropTypes.arrayOf(PropTypes.any).isRequired,
 };
 
-function mapStateToProps(state, ownProps) {
+function mapStateToProps(state) {
   return {
     canCreatePattern: getCanCreatePattern(state),
     errors: state.errors,

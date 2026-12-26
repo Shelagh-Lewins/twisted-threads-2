@@ -19,22 +19,16 @@ import {
 } from '../modules/pattern';
 import { clearAllEditModes } from '../modules/editingUtils';
 import calculateScrolling from '../modules/calculateScrolling';
-import WeavingChartCell from './WeavingChartCell';
+import ConnectedWeavingChartCell from './WeavingChartCell';
 import AddRowsForm from '../forms/AddRowsForm';
 import EditWeavingCellForm from '../forms/EditWeavingCellForm';
 import WeavingEditOptions from './WeavingEditOptions';
 import './Threading.scss';
 import './WeavingDesignIndividual.scss';
 
-// row and tablet have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
-/* eslint-disable react/no-array-index-key */
-
-// the weaving cell is only given button functionality when editing
-// but eslint doesn't pick this up
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
-/* eslint-disable jsx-a11y/no-static-element-interactions */
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
 
 class WeavingDesignIndividual extends PureComponent {
   constructor(props) {
@@ -128,7 +122,7 @@ class WeavingDesignIndividual extends PureComponent {
       return;
     }
 
-    const response = confirm(`Do you want to delete row ${rowIndex + 1}?`); // eslint-disable-line no-restricted-globals
+    const response = confirm(`Do you want to delete row ${rowIndex + 1}?`);
 
     if (response === true) {
       dispatch(
@@ -248,7 +242,7 @@ class WeavingDesignIndividual extends PureComponent {
           role={isEditing ? 'button' : undefined}
           tabIndex={isEditing ? '0' : undefined}
         >
-          <WeavingChartCell
+          <ConnectedWeavingChartCell
             rowIndex={rowIndex}
             tabletIndex={effectiveTabletIndex}
           />

@@ -16,22 +16,15 @@ import FreehandThreads from './FreehandThreads';
 import WeavingEditOptions from './WeavingEditOptions';
 import { clearAllEditModes } from '../modules/editingUtils';
 import {
-  ALLOWED_DIRECTIONS,
   DEFAULT_DIRECTION,
   DEFAULT_PALETTE_COLOR,
 } from '../../modules/parameters';
 import './Threading.scss';
 import './WeavingDesignFreehand.scss';
 
-// row and tablet have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
-/* eslint-disable react/no-array-index-key */
-
-// the weaving cell is only given button functionality when editing
-// but eslint doesn't pick this up
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
-/* eslint-disable jsx-a11y/no-static-element-interactions */
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
 
 class WeavingDesignFreehand extends PureComponent {
   constructor(props) {
@@ -140,7 +133,7 @@ class WeavingDesignFreehand extends PureComponent {
       return;
     }
 
-    const response = confirm(`Do you want to delete row ${rowIndex + 1}?`); // eslint-disable-line no-restricted-globals
+    const response = confirm(`Do you want to delete row ${rowIndex + 1}?`);
 
     if (response === true) {
       dispatch(

@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { matchPath, withRouter } from 'react-router-dom';
+import { Link, matchPath, withRouter } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import { getIsAuthenticated } from '../modules/auth';
 import {
@@ -114,11 +114,7 @@ class MainMenu extends Component {
   }
 
   render() {
-    const { history, isAuthenticated, selectedMainMenuItem } = this.props;
-
-    const handleClickMenuItem = ({ url }) => {
-      history.push(url);
-    };
+    const { isAuthenticated, selectedMainMenuItem } = this.props;
 
     const renderMenuItem = ({ name, sectionBreak, url, value }) => {
       let className = '';
@@ -131,14 +127,13 @@ class MainMenu extends Component {
       }
 
       return (
-        <li
-          className={className}
-          key={value}
-          onClick={() => handleClickMenuItem({ value, url })}
-          role='menuitem'
-          tabIndex='0'
-        >
-          {name}
+        <li className={className} key={value}>
+          <Link
+            aria-current={selectedMainMenuItem === value ? 'page' : undefined}
+            to={url}
+          >
+            {name}
+          </Link>
         </li>
       );
     };
@@ -162,7 +157,6 @@ class MainMenu extends Component {
 
 MainMenu.propTypes = {
   dispatch: PropTypes.func.isRequired,
-  history: PropTypes.objectOf(PropTypes.any).isRequired,
   isAuthenticated: PropTypes.bool.isRequired,
   location: PropTypes.objectOf(PropTypes.any),
   selectedMainMenuItem: PropTypes.string.isRequired,

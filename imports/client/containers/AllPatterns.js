@@ -54,7 +54,6 @@ class AllPatterns extends Component {
       patternCount,
       patternPreviews,
       patterns,
-      searchTerm,
       tags,
       users,
     } = this.props;

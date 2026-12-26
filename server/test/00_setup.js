@@ -1,7 +1,7 @@
 // Test setup file - custom resetDatabase implementation for Meteor 3
 // Replaces xolvio:cleaner which has Meteor 2 dependencies
 
-import chai from 'chai';
+import { use as chaiUse } from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 import sinon from 'sinon';
 import {
@@ -21,7 +21,7 @@ import { ROLES } from '../../imports/modules/parameters';
 import { asyncForEach } from '../../imports/server/modules/utils';
 
 // Configure chai to use chai-as-promised for async assertions
-chai.use(chaiAsPromised);
+chaiUse(chaiAsPromised);
 
 // Custom resetDatabase function to replace xolvio:cleaner
 // This simply removes all documents from test collections

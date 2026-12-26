@@ -112,7 +112,6 @@ class User extends PureComponent {
     // automatically select a new color book
     if (prevProps.colorBookAdded === '' && colorBookAdded !== '') {
       this.setState({
-        // eslint-disable-line react/no-did-update-set-state
         selectedColorBook: colorBookAdded,
       });
     }
@@ -142,7 +141,7 @@ class User extends PureComponent {
 
     const response = confirm(
       `Do you want to delete the colour book "${name}"?`,
-    ); // eslint-disable-line no-restricted-globals
+    );
 
     if (response === true) {
       dispatch(removeColorBook(_id));
@@ -156,7 +155,7 @@ class User extends PureComponent {
     if (thisColorBook) {
       const response = confirm(
         `Do you want to make a copy of the color book "${thisColorBook.name}"?`,
-      ); // eslint-disable-line no-restricted-globals
+      );
 
       if (response === true) {
         dispatch(copyColorBook(_id, history));
@@ -549,9 +548,10 @@ class User extends PureComponent {
         tabContent = this.renderColorBooksTab();
         break;
 
-      case 'sets':
+      case 'sets': {
         tabContent = this.renderSetsTab();
         break;
+      }
 
       default:
         tabContent = this.renderPatternsTab();
@@ -737,7 +737,7 @@ const Tracker = withTracker((props) => {
   let patternsInSets = [];
 
   switch (tab) {
-    case 'sets':
+    case 'sets': {
       handle = Meteor.subscribe('setsForUser', _id);
 
       // patterns contained in this user's visible sets
@@ -772,6 +772,7 @@ const Tracker = withTracker((props) => {
         ready: () => patternsHandle.ready() && secondaryHandles.ready(),
       };
       break;
+    }
 
     case 'patterns': {
       const pageArgs = {

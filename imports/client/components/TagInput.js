@@ -12,7 +12,6 @@ import './TagInput.scss';
 // Tags can be assigned to patterns or sets
 
 class TagInput extends PureComponent {
-  lastValidatedValue = '';
   constructor(props) {
     super(props);
 

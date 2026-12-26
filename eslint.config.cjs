@@ -11,7 +11,7 @@ const sourceFiles = ['**/*.js', '**/*.jsx', 'eslint.config.cjs'];
 
 module.exports = [
   {
-    ignores: ['.meteor/**', 'node_modules/**'],
+    ignores: ['.meteor/**', 'node_modules/**', '.scripts/archive/**'],
   },
   js.configs.recommended,
   {
@@ -94,6 +94,50 @@ module.exports = [
       'react/require-default-props': 'off',
       semi: ['error', 'always'],
       'consistent-return': 'off',
+    },
+  },
+  {
+    files: ['**/*.test.js', 'server/test/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.mocha,
+        ensureAllRolesExist: 'readonly',
+      },
+    },
+    rules: {
+      'func-names': 'off',
+    },
+  },
+  {
+    files: [
+      '.scripts/**/*.mongo.js',
+      '.scripts/dataMigration2021_Feb.js',
+      '.scripts/getPatternsToFix.js',
+      '.scripts/getPatternsWithoutAWSPreview.js',
+      '.scripts/importTwistValues.js',
+    ],
+    languageOptions: {
+      globals: {
+        cat: 'readonly',
+        conn: 'writable',
+        databaseName: 'readonly',
+        db: 'writable',
+        load: 'readonly',
+        migrationOptions: 'readonly',
+        mongoAddress: 'readonly',
+        PatternDerivedFields: 'readonly',
+        quit: 'readonly',
+        username: 'readonly',
+      },
+    },
+  },
+  {
+    files: ['imports/modules/patternDerivedFields.js'],
+    languageOptions: {
+      globals: {
+        PatternSearchFeatures: 'readonly',
+        ThreadColorCounts: 'readonly',
+      },
     },
   },
   prettierConfig,

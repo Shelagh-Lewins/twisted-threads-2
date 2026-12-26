@@ -1,5 +1,3 @@
-/* eslint-env mocha */
-
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
 import { expect } from 'chai';
 import { PatternImages } from '../../imports/modules/collection';

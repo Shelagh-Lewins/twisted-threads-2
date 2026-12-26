@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import './SetPreview.scss';
 import { NUMBER_OF_THUMBNAILS_IN_SET } from '../../modules/parameters';

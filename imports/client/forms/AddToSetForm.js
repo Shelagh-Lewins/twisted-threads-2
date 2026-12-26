@@ -10,7 +10,7 @@ import './AddToSetForm.scss';
 /* eslint-disable jsx-a11y/no-autofocus */
 
 // if no new set name is entered, and no changes to the checkboxes for existing sets, then no action will be taken
-const validate = (values) => {
+const validate = () => {
 	const errors = {};
 
 	return errors;
@@ -23,7 +23,7 @@ const getIdentifier = (_id) => `checkbox-${_id}`;
 // which uses prop spreading for field, props
 // useField or Field is required to set and access checkbox 'checked'
 const ExistingSetCheckbox = ({ label, ...props }) => {
-	const [field, meta, helpers] = useField(props);
+	const [field] = useField(props);
 	const { id } = props;
 
 	return (

@@ -1,4 +1,3 @@
-/* eslint-env mocha */
 // test for pattern preview methods
 // Preview image data comes from the client; the server validates and stores it.
 
@@ -16,10 +15,7 @@ import {
   callMethodWithUser,
 } from './mockUser';
 import { addPatternDataIndividual, createPatternPreview } from './testData';
-import {
-  DeleteObjectCommand,
-  PutObjectCommand,
-} from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import s3Client, { S3_REGION } from '../modules/s3Client';
 import PatternS3ObjectCleanup from '../modules/patternS3ObjectCleanup';
 import sinon from 'sinon';
@@ -31,9 +27,9 @@ const validPngDataUri =
 const sharp = require('sharp');
 
 if (Meteor.isServer) {
-  // eslint-disable-next-line func-names
+
   describe('test methods for pattern previews', function () {
-    // eslint-disable-line func-names
+
     this.timeout(15000);
 
     beforeEach(async function () {
@@ -107,7 +103,9 @@ if (Meteor.isServer) {
           });
         await expect(savePreview()).to.be.rejectedWith('save-preview-error');
 
-        const sentCommands = s3Client.send.getCalls().map(({ args }) => args[0]);
+        const sentCommands = s3Client.send
+          .getCalls()
+          .map(({ args }) => args[0]);
         expect(sentCommands).to.have.length(2);
         expect(sentCommands[0]).to.be.instanceOf(PutObjectCommand);
         expect(sentCommands[1]).to.be.instanceOf(DeleteObjectCommand);
@@ -471,9 +469,8 @@ if (Meteor.isServer) {
         });
         await cleanupComplete;
 
-        expect(
-          await PatternPreviews.findOneAsync({ _id: preview._id }),
-        ).to.not.exist;
+        expect(await PatternPreviews.findOneAsync({ _id: preview._id })).to.not
+          .exist;
         expect(
           await PatternPreviews.findOneAsync({ _id: remainingPreview._id }),
         ).to.exist;
@@ -482,9 +479,8 @@ if (Meteor.isServer) {
             .getCalls()
             .some(([command]) => command instanceof DeleteObjectCommand),
         ).to.equal(false);
-        expect(
-          await PatternS3ObjectCleanup.findOneAsync({ bucket, key }),
-        ).to.not.exist;
+        expect(await PatternS3ObjectCleanup.findOneAsync({ bucket, key })).to
+          .not.exist;
       });
     });
   });

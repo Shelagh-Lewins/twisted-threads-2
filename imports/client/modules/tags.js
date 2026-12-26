@@ -22,7 +22,7 @@ export const addTag =
         targetId,
         targetType,
       },
-      (error, result) => {
+      (error) => {
         if (error) {
           return dispatch(logErrors({ 'add-tag': error.reason }));
         }
@@ -43,7 +43,7 @@ export const assignTagToDocument =
         targetId,
         targetType,
       },
-      (error, result) => {
+      (error) => {
         if (error) {
           return dispatch(
             logErrors({ 'assign-tag-to-document': error.reason }),
@@ -65,7 +65,7 @@ export const removeTagFromDocument =
         targetId,
         targetType,
       },
-      (error, result) => {
+      (error) => {
         if (error) {
           return dispatch(
             logErrors({ 'remove-tag-from-document': error.reason }),
