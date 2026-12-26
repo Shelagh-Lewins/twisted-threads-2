@@ -71,23 +71,68 @@ function toggleWeavingDirectionFromRow(
   });
 }
 
-function isValidWeavingRow(row, numberOfTablets, holes) {
+function isValidWeavingInstruction(instruction, holes) {
   return (
-    Array.isArray(row) &&
-    row.length === numberOfTablets &&
-    row.every(
-      (instruction) =>
-        instruction &&
-        typeof instruction === 'object' &&
-        !Array.isArray(instruction) &&
-        ALLOWED_DIRECTIONS.some(
-          (direction) => direction.value === instruction.direction,
-        ) &&
-        Number.isInteger(instruction.numberOfTurns) &&
-        instruction.numberOfTurns >= 0 &&
-        instruction.numberOfTurns < holes,
-    )
+    instruction &&
+    typeof instruction === 'object' &&
+    !Array.isArray(instruction) &&
+    ALLOWED_DIRECTIONS.some(
+      (direction) => direction.value === instruction.direction,
+    ) &&
+    Number.isInteger(instruction.numberOfTurns) &&
+    instruction.numberOfTurns >= 0 &&
+    instruction.numberOfTurns < holes
   );
+}
+
+function isValidWeavingRow(row, numberOfTablets, holes) {
+  if (!Array.isArray(row) || row.length !== numberOfTablets) return false;
+
+  for (let tablet = 0; tablet < numberOfTablets; tablet += 1) {
+    if (!isValidWeavingInstruction(row[tablet], holes)) return false;
+  }
+
+  return true;
+}
+
+function areValidWeavingRows(
+  weavingInstructions,
+  startRow,
+  endRow,
+  numberOfTablets,
+  holes,
+) {
+  if (!Array.isArray(weavingInstructions)) return false;
+
+  for (let row = startRow; row < endRow; row += 1) {
+    if (!isValidWeavingRow(weavingInstructions[row], numberOfTablets, holes)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isValidDirectionToggleRange(
+  weavingInstructions,
+  row,
+  tablet,
+  numberOfRows,
+  numberOfTablets,
+  holes,
+) {
+  for (let rowIdx = row; rowIdx < numberOfRows; rowIdx += 1) {
+    const rowData = weavingInstructions[rowIdx];
+    if (
+      !Array.isArray(rowData) ||
+      rowData.length !== numberOfTablets ||
+      !isValidWeavingInstruction(rowData[tablet], holes)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function getRepairableWeavingInstructions(
@@ -99,9 +144,13 @@ function getRepairableWeavingInstructions(
   if (
     !Array.isArray(weavingInstructions) ||
     weavingInstructions.length < numberOfRows ||
-    weavingInstructions
-      .slice(0, numberOfRows)
-      .some((row) => !isValidWeavingRow(row, numberOfTablets, holes))
+    !areValidWeavingRows(
+      weavingInstructions,
+      0,
+      numberOfRows,
+      numberOfTablets,
+      holes,
+    )
   ) {
     throw new Meteor.Error(
       'pattern-edit-invalid-chart',
@@ -121,10 +170,15 @@ function getRepairableWeavingInstructions(
     repairedRowCount -= 1;
   }
 
+  // Only a malformed suffix is safe to discard; don't shift rows around gaps.
   if (
-    weavingInstructions
-      .slice(numberOfRows, repairedRowCount)
-      .some((row) => !isValidWeavingRow(row, numberOfTablets, holes)) ||
+    !areValidWeavingRows(
+      weavingInstructions,
+      numberOfRows,
+      repairedRowCount,
+      numberOfTablets,
+      holes,
+    ) ||
     repairedRowCount > MAX_ROWS
   ) {
     throw new Meteor.Error(
@@ -425,19 +479,42 @@ Meteor.methods({
             switch (patternType) {
               case 'individual':
                 checkToggleValues();
-                const repairedWeavingInstructions =
-                  getRepairableWeavingInstructions(
-                    patternDesign.weavingInstructions,
+                const weavingInstructions = patternDesign.weavingInstructions;
+                const chartRowCountMatches =
+                  Array.isArray(weavingInstructions) &&
+                  weavingInstructions.length === numberOfRows;
+                // Avoid validating every cell unless a row-count repair is needed.
+                const weavingInstructionsToToggle = chartRowCountMatches
+                  ? weavingInstructions
+                  : getRepairableWeavingInstructions(
+                      weavingInstructions,
+                      numberOfRows,
+                      numberOfTablets,
+                      holes,
+                    );
+                if (
+                  chartRowCountMatches &&
+                  !isValidDirectionToggleRange(
+                    weavingInstructionsToToggle,
+                    row,
+                    tablet,
                     numberOfRows,
                     numberOfTablets,
                     holes,
+                  )
+                ) {
+                  throw new Meteor.Error(
+                    'pattern-edit-invalid-chart',
+                    'The weaving chart contains invalid rows and could not be edited safely.',
                   );
-                const repairedNumberOfRows = repairedWeavingInstructions.length;
+                }
+                const resultingNumberOfRows =
+                  weavingInstructionsToToggle.length;
                 const newWeavingInstructions = toggleWeavingDirectionFromRow(
-                  repairedWeavingInstructions,
+                  weavingInstructionsToToggle,
                   row,
                   tablet,
-                  repairedNumberOfRows,
+                  weavingInstructionsToToggle.length,
                 );
                 const nextPatternDesign = {
                   ...patternDesign,
@@ -451,10 +528,10 @@ Meteor.methods({
                 };
                 const modifier = { $set: setFields };
 
-                if (repairedNumberOfRows !== numberOfRows) {
-                  setFields.numberOfRows = repairedNumberOfRows;
+                if (resultingNumberOfRows !== numberOfRows) {
+                  setFields.numberOfRows = resultingNumberOfRows;
                   modifier.$inc = { layoutRevision: 1 };
-                  nextPattern.numberOfRows = repairedNumberOfRows;
+                  nextPattern.numberOfRows = resultingNumberOfRows;
 
                   for (const borderKey of ['leftBorder', 'rightBorder']) {
                     const border = pattern[borderKey];
@@ -462,13 +539,12 @@ Meteor.methods({
 
                     if (border.weavingInstructions.length === numberOfRows) {
                       if (
-                        border.weavingInstructions.some(
-                          (borderRow) =>
-                            !isValidWeavingRow(
-                              borderRow,
-                              border.numberOfTablets,
-                              holes,
-                            ),
+                        !areValidWeavingRows(
+                          border.weavingInstructions,
+                          0,
+                          border.weavingInstructions.length,
+                          border.numberOfTablets,
+                          holes,
                         )
                       ) {
                         throw new Meteor.Error(
@@ -478,7 +554,7 @@ Meteor.methods({
                       }
                       const borderWeavingInstructions = insertBorderRows(
                         border,
-                        repairedNumberOfRows - numberOfRows,
+                        resultingNumberOfRows - numberOfRows,
                         numberOfRows,
                       );
                       setFields[`${borderKey}.weavingInstructions`] =
@@ -489,14 +565,13 @@ Meteor.methods({
                       };
                     } else if (
                       border.weavingInstructions.length !==
-                        repairedNumberOfRows ||
-                      border.weavingInstructions.some(
-                        (borderRow) =>
-                          !isValidWeavingRow(
-                            borderRow,
-                            border.numberOfTablets,
-                            holes,
-                          ),
+                        resultingNumberOfRows ||
+                      !areValidWeavingRows(
+                        border.weavingInstructions,
+                        0,
+                        border.weavingInstructions.length,
+                        border.numberOfTablets,
+                        holes,
                       )
                     ) {
                       throw new Meteor.Error(
@@ -507,7 +582,25 @@ Meteor.methods({
                   }
                 }
 
-                return updatePatternAndDerivedFields(modifier, nextPattern);
+                const updatedCount = await updatePatternAndDerivedFields(
+                  modifier,
+                  nextPattern,
+                );
+                if (!chartRowCountMatches) {
+                  console.warn(
+                    '[pattern-edit] Repaired individual weaving chart row-count mismatch',
+                    {
+                      patternId: _id,
+                      declaredRows: numberOfRows,
+                      storedRows: weavingInstructions.length,
+                      repairedRows: resultingNumberOfRows,
+                      removedTrailingRows:
+                        weavingInstructions.length - resultingNumberOfRows,
+                      preservedExtraRows: resultingNumberOfRows - numberOfRows,
+                    },
+                  );
+                }
+                return updatedCount;
 
               default:
                 throw new Meteor.Error(
@@ -2095,7 +2188,7 @@ Meteor.methods({
               border.weavingInstructions,
               row,
               tablet,
-              numberOfRows,
+              border.weavingInstructions.length,
             );
 
             return updatePatternAndDerivedFields(
