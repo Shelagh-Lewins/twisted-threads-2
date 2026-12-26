@@ -17,6 +17,7 @@ import {
 } from '../../imports/server/modules/utils';
 import { Patterns, Sets } from '../../imports/modules/collection';
 import {
+  ALLOWED_DIRECTIONS,
   ALLOWED_PREVIEW_ORIENTATIONS,
   BROKEN_TWILL_BACKGROUND,
   BROKEN_TWILL_FOREGROUND,
@@ -53,8 +54,13 @@ const { isValidHexColor } = require('../../imports/modules/threadColorCounts');
 
 // Toggle weaving direction for a tablet from a given row onwards (each row independently)
 // This is the shared logic for Individual pattern and border weaving cell direction edits
-function toggleWeavingDirectionFromRow(weavingInstructions, row, tablet) {
-  return weavingInstructions.map((rowData, rowIdx) => {
+function toggleWeavingDirectionFromRow(
+  weavingInstructions,
+  row,
+  tablet,
+  numberOfRows,
+) {
+  return weavingInstructions.slice(0, numberOfRows).map((rowData, rowIdx) => {
     if (rowIdx < row) return rowData;
     const r = [...rowData];
     r[tablet] = {
@@ -63,6 +69,71 @@ function toggleWeavingDirectionFromRow(weavingInstructions, row, tablet) {
     };
     return r;
   });
+}
+
+function isValidWeavingRow(row, numberOfTablets, holes) {
+  return (
+    Array.isArray(row) &&
+    row.length === numberOfTablets &&
+    row.every(
+      (instruction) =>
+        instruction &&
+        typeof instruction === 'object' &&
+        !Array.isArray(instruction) &&
+        ALLOWED_DIRECTIONS.some(
+          (direction) => direction.value === instruction.direction,
+        ) &&
+        Number.isInteger(instruction.numberOfTurns) &&
+        instruction.numberOfTurns >= 0 &&
+        instruction.numberOfTurns < holes,
+    )
+  );
+}
+
+function getRepairableWeavingInstructions(
+  weavingInstructions,
+  numberOfRows,
+  numberOfTablets,
+  holes,
+) {
+  if (
+    !Array.isArray(weavingInstructions) ||
+    weavingInstructions.length < numberOfRows ||
+    weavingInstructions
+      .slice(0, numberOfRows)
+      .some((row) => !isValidWeavingRow(row, numberOfTablets, holes))
+  ) {
+    throw new Meteor.Error(
+      'pattern-edit-invalid-chart',
+      'The weaving chart contains invalid rows and could not be repaired automatically.',
+    );
+  }
+
+  let repairedRowCount = weavingInstructions.length;
+  while (
+    repairedRowCount > numberOfRows &&
+    !isValidWeavingRow(
+      weavingInstructions[repairedRowCount - 1],
+      numberOfTablets,
+      holes,
+    )
+  ) {
+    repairedRowCount -= 1;
+  }
+
+  if (
+    weavingInstructions
+      .slice(numberOfRows, repairedRowCount)
+      .some((row) => !isValidWeavingRow(row, numberOfTablets, holes)) ||
+    repairedRowCount > MAX_ROWS
+  ) {
+    throw new Meteor.Error(
+      'pattern-edit-invalid-chart',
+      'The weaving chart contains invalid rows and could not be repaired automatically.',
+    );
+  }
+
+  return weavingInstructions.slice(0, repairedRowCount);
 }
 
 // Apply a dotted $set path immutably so derived fields use the updated pattern.
@@ -354,26 +425,89 @@ Meteor.methods({
             switch (patternType) {
               case 'individual':
                 checkToggleValues();
+                const repairedWeavingInstructions =
+                  getRepairableWeavingInstructions(
+                    patternDesign.weavingInstructions,
+                    numberOfRows,
+                    numberOfTablets,
+                    holes,
+                  );
+                const repairedNumberOfRows = repairedWeavingInstructions.length;
                 const newWeavingInstructions = toggleWeavingDirectionFromRow(
-                  patternDesign.weavingInstructions,
+                  repairedWeavingInstructions,
                   row,
                   tablet,
+                  repairedNumberOfRows,
                 );
+                const nextPatternDesign = {
+                  ...patternDesign,
+                  weavingInstructions: newWeavingInstructions,
+                };
+                const setFields = {
+                  'patternDesign.weavingInstructions': newWeavingInstructions,
+                };
+                const nextPattern = {
+                  patternDesign: nextPatternDesign,
+                };
+                const modifier = { $set: setFields };
 
-                return updatePatternAndDerivedFields(
-                  {
-                    $set: {
-                      'patternDesign.weavingInstructions':
-                        newWeavingInstructions,
-                    },
-                  },
-                  {
-                    patternDesign: {
-                      ...patternDesign,
-                      weavingInstructions: newWeavingInstructions,
-                    },
-                  },
-                );
+                if (repairedNumberOfRows !== numberOfRows) {
+                  setFields.numberOfRows = repairedNumberOfRows;
+                  modifier.$inc = { layoutRevision: 1 };
+                  nextPattern.numberOfRows = repairedNumberOfRows;
+
+                  for (const borderKey of ['leftBorder', 'rightBorder']) {
+                    const border = pattern[borderKey];
+                    if (!border || border.numberOfTablets === 0) continue;
+
+                    if (border.weavingInstructions.length === numberOfRows) {
+                      if (
+                        border.weavingInstructions.some(
+                          (borderRow) =>
+                            !isValidWeavingRow(
+                              borderRow,
+                              border.numberOfTablets,
+                              holes,
+                            ),
+                        )
+                      ) {
+                        throw new Meteor.Error(
+                          'pattern-edit-invalid-chart',
+                          'The border weaving chart contains invalid rows and could not be repaired automatically.',
+                        );
+                      }
+                      const borderWeavingInstructions = insertBorderRows(
+                        border,
+                        repairedNumberOfRows - numberOfRows,
+                        numberOfRows,
+                      );
+                      setFields[`${borderKey}.weavingInstructions`] =
+                        borderWeavingInstructions;
+                      nextPattern[borderKey] = {
+                        ...border,
+                        weavingInstructions: borderWeavingInstructions,
+                      };
+                    } else if (
+                      border.weavingInstructions.length !==
+                        repairedNumberOfRows ||
+                      border.weavingInstructions.some(
+                        (borderRow) =>
+                          !isValidWeavingRow(
+                            borderRow,
+                            border.numberOfTablets,
+                            holes,
+                          ),
+                      )
+                    ) {
+                      throw new Meteor.Error(
+                        'pattern-edit-invalid-chart',
+                        'The border weaving chart does not match the main chart and could not be repaired automatically.',
+                      );
+                    }
+                  }
+                }
+
+                return updatePatternAndDerivedFields(modifier, nextPattern);
 
               default:
                 throw new Meteor.Error(
@@ -1961,6 +2095,7 @@ Meteor.methods({
               border.weavingInstructions,
               row,
               tablet,
+              numberOfRows,
             );
 
             return updatePatternAndDerivedFields(

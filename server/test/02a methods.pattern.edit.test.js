@@ -505,6 +505,54 @@ if (Meteor.isServer) {
         });
       }
 
+      it('preserves valid extra weaving rows and removes malformed trailing rows when toggling direction', async () => {
+        const { patternId } = this;
+        const userId = this.currentUser._id;
+        const original = await Patterns.findOneAsync(patternId);
+        const { numberOfRows } = original;
+        const weavingInstructions = original.patternDesign.weavingInstructions;
+        const extraRows = [
+          weavingInstructions[numberOfRows - 1].map((instruction) => ({
+            ...instruction,
+          })),
+          { 0: { toBeRemoved: true } },
+        ];
+        await Patterns.updateAsync(patternId, {
+          $set: {
+            'patternDesign.weavingInstructions': [
+              ...weavingInstructions,
+              ...extraRows,
+            ],
+          },
+        });
+
+        await callMethodWithUser(userId, 'pattern.edit', {
+          _id: patternId,
+          data: { type: 'editWeavingCellDirection', row: 0, tablet: 0 },
+          expectedChartValues: weavingInstructions.map(
+            (row) => row[0].direction,
+          ),
+        });
+
+        const saved = await Patterns.findOneAsync(patternId);
+        assert.deepEqual(
+          saved.patternDesign.weavingInstructions.map(
+            (row) => row[0].direction,
+          ),
+          [
+            ...weavingInstructions.map((row) =>
+              row[0].direction === 'F' ? 'B' : 'F',
+            ),
+            extraRows[0][0].direction === 'F' ? 'B' : 'F',
+          ],
+        );
+        assert.lengthOf(
+          saved.patternDesign.weavingInstructions,
+          numberOfRows + 1,
+        );
+        assert.equal(saved.numberOfRows, numberOfRows + 1);
+      });
+
       it('rejects a stale direction toggle when a later row has changed', async () => {
         const _id = this.patternId;
         const userId = this.currentUser._id;

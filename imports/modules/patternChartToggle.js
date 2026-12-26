@@ -1,8 +1,8 @@
 // Individual and border editors flip the rest of a tablet's directions.
-function directionsFromRow(chart, row, tablet, byTablet) {
+function directionsFromRow(chart, row, tablet, byTablet, numberOfRows) {
   return byTablet
-    ? chart?.[tablet]?.slice(row).map((cell) => cell.direction)
-    : chart?.slice(row).map((cells) => cells[tablet]?.direction);
+    ? chart?.[tablet]?.slice(row, numberOfRows).map((cell) => cell.direction)
+    : chart?.slice(row, numberOfRows).map((cells) => cells[tablet]?.direction);
 }
 
 // Read the current values from the saved chart or the optimistic editor chart.
@@ -19,6 +19,7 @@ export function getChartToggleValues(pattern, data, { editor = false } = {}) {
           row,
           tablet,
           editor,
+          pattern.numberOfRows,
         ) ?? []
       );
     case 'editBorderWeavingCell': {
@@ -31,6 +32,7 @@ export function getChartToggleValues(pattern, data, { editor = false } = {}) {
           row,
           tablet,
           editor,
+          pattern.numberOfRows,
         ) ?? []
       );
     }
