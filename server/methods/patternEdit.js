@@ -17,6 +17,7 @@ import {
 } from '../../imports/server/modules/utils';
 import { Patterns, Sets } from '../../imports/modules/collection';
 import {
+  ALLOWED_DIRECTIONS,
   ALLOWED_PREVIEW_ORIENTATIONS,
   BROKEN_TWILL_BACKGROUND,
   BROKEN_TWILL_FOREGROUND,
@@ -53,8 +54,13 @@ const { isValidHexColor } = require('../../imports/modules/threadColorCounts');
 
 // Toggle weaving direction for a tablet from a given row onwards (each row independently)
 // This is the shared logic for Individual pattern and border weaving cell direction edits
-function toggleWeavingDirectionFromRow(weavingInstructions, row, tablet) {
-  return weavingInstructions.map((rowData, rowIdx) => {
+function toggleWeavingDirectionFromRow(
+  weavingInstructions,
+  row,
+  tablet,
+  numberOfRows,
+) {
+  return weavingInstructions.slice(0, numberOfRows).map((rowData, rowIdx) => {
     if (rowIdx < row) return rowData;
     const r = [...rowData];
     r[tablet] = {
@@ -63,6 +69,125 @@ function toggleWeavingDirectionFromRow(weavingInstructions, row, tablet) {
     };
     return r;
   });
+}
+
+function isValidWeavingInstruction(instruction, holes) {
+  return (
+    instruction &&
+    typeof instruction === 'object' &&
+    !Array.isArray(instruction) &&
+    ALLOWED_DIRECTIONS.some(
+      (direction) => direction.value === instruction.direction,
+    ) &&
+    Number.isInteger(instruction.numberOfTurns) &&
+    instruction.numberOfTurns >= 0 &&
+    instruction.numberOfTurns < holes
+  );
+}
+
+function isValidWeavingRow(row, numberOfTablets, holes) {
+  if (!Array.isArray(row) || row.length !== numberOfTablets) return false;
+
+  for (let tablet = 0; tablet < numberOfTablets; tablet += 1) {
+    if (!isValidWeavingInstruction(row[tablet], holes)) return false;
+  }
+
+  return true;
+}
+
+function areValidWeavingRows(
+  weavingInstructions,
+  startRow,
+  endRow,
+  numberOfTablets,
+  holes,
+) {
+  if (!Array.isArray(weavingInstructions)) return false;
+
+  for (let row = startRow; row < endRow; row += 1) {
+    if (!isValidWeavingRow(weavingInstructions[row], numberOfTablets, holes)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isValidDirectionToggleRange(
+  weavingInstructions,
+  row,
+  tablet,
+  numberOfRows,
+  numberOfTablets,
+  holes,
+) {
+  for (let rowIdx = row; rowIdx < numberOfRows; rowIdx += 1) {
+    const rowData = weavingInstructions[rowIdx];
+    if (
+      !Array.isArray(rowData) ||
+      rowData.length !== numberOfTablets ||
+      !isValidWeavingInstruction(rowData[tablet], holes)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function getRepairableWeavingInstructions(
+  weavingInstructions,
+  numberOfRows,
+  numberOfTablets,
+  holes,
+) {
+  if (
+    !Array.isArray(weavingInstructions) ||
+    weavingInstructions.length < numberOfRows ||
+    !areValidWeavingRows(
+      weavingInstructions,
+      0,
+      numberOfRows,
+      numberOfTablets,
+      holes,
+    )
+  ) {
+    throw new Meteor.Error(
+      'pattern-edit-invalid-chart',
+      'The weaving chart contains invalid rows and could not be repaired automatically.',
+    );
+  }
+
+  let repairedRowCount = weavingInstructions.length;
+  while (
+    repairedRowCount > numberOfRows &&
+    !isValidWeavingRow(
+      weavingInstructions[repairedRowCount - 1],
+      numberOfTablets,
+      holes,
+    )
+  ) {
+    repairedRowCount -= 1;
+  }
+
+  // Only a malformed suffix is safe to discard; don't shift rows around gaps.
+  if (
+    !areValidWeavingRows(
+      weavingInstructions,
+      numberOfRows,
+      repairedRowCount,
+      numberOfTablets,
+      holes,
+    ) ||
+    repairedRowCount > MAX_ROWS
+  ) {
+    throw new Meteor.Error(
+      'pattern-edit-invalid-chart',
+      'The weaving chart contains invalid rows and could not be repaired automatically.',
+    );
+  }
+
+  return weavingInstructions.slice(0, repairedRowCount);
 }
 
 // Apply a dotted $set path immutably so derived fields use the updated pattern.
@@ -354,26 +479,80 @@ Meteor.methods({
             switch (patternType) {
               case 'individual':
                 checkToggleValues();
+                const weavingInstructions = patternDesign.weavingInstructions;
+                const chartRowCountMatches =
+                  Array.isArray(weavingInstructions) &&
+                  weavingInstructions.length === numberOfRows;
+                // Avoid validating every cell unless a row-count repair is needed.
+                const weavingInstructionsToToggle = chartRowCountMatches
+                  ? weavingInstructions
+                  : getRepairableWeavingInstructions(
+                      weavingInstructions,
+                      numberOfRows,
+                      numberOfTablets,
+                      holes,
+                    );
+                if (
+                  chartRowCountMatches &&
+                  !isValidDirectionToggleRange(
+                    weavingInstructionsToToggle,
+                    row,
+                    tablet,
+                    numberOfRows,
+                    numberOfTablets,
+                    holes,
+                  )
+                ) {
+                  throw new Meteor.Error(
+                    'pattern-edit-invalid-chart',
+                    'The weaving chart contains invalid rows and could not be edited safely.',
+                  );
+                }
+                const resultingNumberOfRows =
+                  weavingInstructionsToToggle.length;
                 const newWeavingInstructions = toggleWeavingDirectionFromRow(
-                  patternDesign.weavingInstructions,
+                  weavingInstructionsToToggle,
                   row,
                   tablet,
+                  weavingInstructionsToToggle.length,
                 );
+                const nextPatternDesign = {
+                  ...patternDesign,
+                  weavingInstructions: newWeavingInstructions,
+                };
+                const setFields = {
+                  'patternDesign.weavingInstructions': newWeavingInstructions,
+                };
+                const nextPattern = {
+                  patternDesign: nextPatternDesign,
+                };
+                const modifier = { $set: setFields };
 
-                return updatePatternAndDerivedFields(
-                  {
-                    $set: {
-                      'patternDesign.weavingInstructions':
-                        newWeavingInstructions,
-                    },
-                  },
-                  {
-                    patternDesign: {
-                      ...patternDesign,
-                      weavingInstructions: newWeavingInstructions,
-                    },
-                  },
+                if (resultingNumberOfRows !== numberOfRows) {
+                  setFields.numberOfRows = resultingNumberOfRows;
+                  modifier.$inc = { layoutRevision: 1 };
+                  nextPattern.numberOfRows = resultingNumberOfRows;
+                }
+
+                const updatedCount = await updatePatternAndDerivedFields(
+                  modifier,
+                  nextPattern,
                 );
+                if (!chartRowCountMatches) {
+                  console.warn(
+                    '[pattern-edit] Repaired individual weaving chart row-count mismatch',
+                    {
+                      patternId: _id,
+                      declaredRows: numberOfRows,
+                      storedRows: weavingInstructions.length,
+                      repairedRows: resultingNumberOfRows,
+                      removedTrailingRows:
+                        weavingInstructions.length - resultingNumberOfRows,
+                      preservedExtraRows: resultingNumberOfRows - numberOfRows,
+                    },
+                  );
+                }
+                return updatedCount;
 
               default:
                 throw new Meteor.Error(
@@ -1961,6 +2140,7 @@ Meteor.methods({
               border.weavingInstructions,
               row,
               tablet,
+              border.weavingInstructions.length,
             );
 
             return updatePatternAndDerivedFields(

@@ -505,6 +505,195 @@ if (Meteor.isServer) {
         });
       }
 
+      it('preserves valid extra weaving rows and removes malformed trailing rows when toggling direction', async () => {
+        const { patternId } = this;
+        const userId = this.currentUser._id;
+        const original = await Patterns.findOneAsync(patternId);
+        const { numberOfRows } = original;
+        const weavingInstructions = original.patternDesign.weavingInstructions;
+        const extraRows = [
+          weavingInstructions[numberOfRows - 1].map((instruction) => ({
+            ...instruction,
+          })),
+          ...Array.from({ length: 7 }, () => ({ 0: { toBeRemoved: true } })),
+        ];
+        await Patterns.updateAsync(patternId, {
+          $set: {
+            'patternDesign.weavingInstructions': [
+              ...weavingInstructions,
+              ...extraRows,
+            ],
+          },
+        });
+
+        const repairLog = sinon.stub(console, 'warn');
+        try {
+          await callMethodWithUser(userId, 'pattern.edit', {
+            _id: patternId,
+            data: { type: 'editWeavingCellDirection', row: 0, tablet: 0 },
+            expectedChartValues: weavingInstructions.map(
+              (row) => row[0].direction,
+            ),
+          });
+        } finally {
+          repairLog.restore();
+        }
+        assert.isTrue(repairLog.calledOnce);
+        assert.deepEqual(repairLog.firstCall.args[1], {
+          patternId,
+          declaredRows: numberOfRows,
+          storedRows: numberOfRows + extraRows.length,
+          repairedRows: numberOfRows + 1,
+          removedTrailingRows: extraRows.length - 1,
+          preservedExtraRows: 1,
+        });
+
+        const saved = await Patterns.findOneAsync(patternId);
+        assert.deepEqual(
+          saved.patternDesign.weavingInstructions.map(
+            (row) => row[0].direction,
+          ),
+          [
+            ...weavingInstructions.map((row) =>
+              row[0].direction === 'F' ? 'B' : 'F',
+            ),
+            extraRows[0][0].direction === 'F' ? 'B' : 'F',
+          ],
+        );
+        assert.lengthOf(
+          saved.patternDesign.weavingInstructions,
+          numberOfRows + 1,
+        );
+        assert.equal(saved.numberOfRows, numberOfRows + 1);
+      });
+
+      it('preserves all-valid extra rows and updates the row count', async () => {
+        const { patternId } = this;
+        const userId = this.currentUser._id;
+        const original = await Patterns.findOneAsync(patternId);
+        const { numberOfRows } = original;
+        const weavingInstructions = original.patternDesign.weavingInstructions;
+        const extraRows = Array.from({ length: 3 }, () =>
+          weavingInstructions[numberOfRows - 1].map((instruction) => ({
+            ...instruction,
+          })),
+        );
+        await Patterns.updateAsync(patternId, {
+          $set: {
+            'patternDesign.weavingInstructions': [
+              ...weavingInstructions,
+              ...extraRows,
+            ],
+          },
+        });
+
+        await callMethodWithUser(userId, 'pattern.edit', {
+          _id: patternId,
+          data: { type: 'editWeavingCellDirection', row: 0, tablet: 0 },
+          expectedChartValues: weavingInstructions.map(
+            (row) => row[0].direction,
+          ),
+        });
+
+        const saved = await Patterns.findOneAsync(patternId);
+        assert.deepEqual(
+          saved.patternDesign.weavingInstructions.map(
+            (row) => row[0].direction,
+          ),
+          [...weavingInstructions, ...extraRows].map((row) =>
+            row[0].direction === 'F' ? 'B' : 'F',
+          ),
+        );
+        assert.lengthOf(
+          saved.patternDesign.weavingInstructions,
+          numberOfRows + extraRows.length,
+        );
+        assert.equal(saved.numberOfRows, numberOfRows + extraRows.length);
+      });
+
+      it('rejects a malformed affected row when the chart row count matches', async () => {
+        const { patternId } = this;
+        const userId = this.currentUser._id;
+        const original = await Patterns.findOneAsync(patternId);
+        const { numberOfRows } = original;
+        const weavingInstructions = original.patternDesign.weavingInstructions;
+        const malformedRowIndex = 1;
+        const malformedChart = [...weavingInstructions];
+        malformedChart[malformedRowIndex] = null;
+        await Patterns.updateAsync(patternId, {
+          $set: {
+            'patternDesign.weavingInstructions': malformedChart,
+          },
+        });
+
+        const expectedChartValues = malformedChart.map(
+          (row) => row?.[0]?.direction,
+        );
+        await expect(
+          callMethodWithUser(userId, 'pattern.edit', {
+            _id: patternId,
+            data: { type: 'editWeavingCellDirection', row: 0, tablet: 0 },
+            expectedChartValues,
+          }),
+        ).to.be.rejectedWith('pattern-edit-invalid-chart');
+
+        const saved = await Patterns.findOneAsync(patternId);
+        assert.equal(saved.numberOfRows, numberOfRows);
+        assert.deepEqual(
+          saved.patternDesign.weavingInstructions,
+          malformedChart,
+        );
+      });
+
+      it('preserves extra border rows when toggling a border direction', async () => {
+        const userId = this.currentUser._id;
+        const patternId = (
+          await createBrokenTwillPattern({ createdBy: userId })
+        )._id;
+        await callMethodWithUser(userId, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'addLeftBorderTablets',
+            colorIndex: 0,
+            insertNTablets: 1,
+            insertTabletsAt: 0,
+          },
+        });
+
+        const pattern = await Patterns.findOneAsync(patternId);
+        const borderRows = pattern.leftBorder.weavingInstructions;
+        const extraRow = borderRows[0].map((instruction) => ({
+          ...instruction,
+        }));
+        await Patterns.updateAsync(patternId, {
+          $set: {
+            'leftBorder.weavingInstructions': [...borderRows, extraRow],
+          },
+        });
+
+        await callMethodWithUser(userId, 'pattern.edit', {
+          _id: patternId,
+          data: {
+            type: 'editBorderWeavingCell',
+            side: 'left',
+            row: 0,
+            tablet: 0,
+          },
+        });
+
+        const saved = await Patterns.findOneAsync(patternId);
+        assert.lengthOf(
+          saved.leftBorder.weavingInstructions,
+          pattern.numberOfRows + 1,
+        );
+        assert.equal(
+          saved.leftBorder.weavingInstructions[
+            saved.leftBorder.weavingInstructions.length - 1
+          ][0].direction,
+          'B',
+        );
+      });
+
       it('rejects a stale direction toggle when a later row has changed', async () => {
         const _id = this.patternId;
         const userId = this.currentUser._id;
