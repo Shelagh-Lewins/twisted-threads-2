@@ -11,7 +11,15 @@ const sourceFiles = ['**/*.js', '**/*.jsx', 'eslint.config.cjs'];
 
 module.exports = [
   {
-    ignores: ['.meteor/**', 'node_modules/**', '.scripts/archive/**'],
+    ignores: [
+      '.meteor/**',
+      'node_modules/**',
+      '.scripts/archive/**',
+      '_build/**',
+      '**/build-assets/**',
+      '**/build-chunks/**',
+      '.rsdoctor/**',
+    ],
   },
   js.configs.recommended,
   {

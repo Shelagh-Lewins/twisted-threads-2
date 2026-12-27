@@ -1,4 +1,4 @@
-@import "../constants/variables";
+@use "../constants/variables" as *;
 
 .main-tabs {
 	ul {

@@ -2,7 +2,7 @@
 import React from 'react';
 import Message from './Message';
 
-import { Link } from '../modules/reactRouter';
+import { Link } from 'react-router';
 import PropTypes from 'prop-types';
 
 function CreatePatternWarning({

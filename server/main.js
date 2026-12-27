@@ -1,5 +1,14 @@
 import '../imports/server/modules/publications';
 import '../imports/server/modules/searchPublications';
+import './methods/auth';
+import './methods/colorBook';
+import './methods/migrations';
+import './methods/pattern';
+import './methods/patternEdit';
+import './methods/patternImages';
+import './methods/patternPreview';
+import './methods/set';
+import './methods/tags';
 import { ROLES } from '../imports/modules/parameters';
 import { buildServerLogText } from '../imports/server/modules/utils';
 //import 'meteor/aldeed:collection2/static';

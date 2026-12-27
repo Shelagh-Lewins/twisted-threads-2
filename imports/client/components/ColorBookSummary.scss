@@ -1,4 +1,4 @@
-@import "../constants/variables";
+@use "../constants/variables" as *;
 
 .color-book-summary {
 	background-color: $color-color-book-summary-background;

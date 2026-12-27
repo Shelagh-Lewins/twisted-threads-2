@@ -160,7 +160,7 @@ class ColorBooks extends PureComponent {
         {canEdit && (
           <>
             <Button
-              color='secondary'
+              variant='secondary'
               disabled={disabled}
               onClick={() => handleEditColorBook(true)}
               title='Edit'
@@ -168,7 +168,7 @@ class ColorBooks extends PureComponent {
               Edit
             </Button>
             <Button
-              color='danger'
+              variant='danger'
               disabled={disabled}
               onClick={this.handleClickRemoveColorBook}
               title='Delete'
@@ -180,7 +180,7 @@ class ColorBooks extends PureComponent {
         {canCreateColorBook && (
           <Button
             className='add'
-            color='secondary'
+            variant='secondary'
             disabled={disabled}
             onClick={this.handleClickAdd}
             title='Add colour book'

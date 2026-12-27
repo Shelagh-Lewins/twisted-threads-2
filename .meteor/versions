@@ -55,7 +55,6 @@ mongo@2.6.3
 mongo-decimal@0.2.0
 mongo-dev-server@1.1.1
 mongo-id@1.0.10
-nodsec:scss@6.0.0
 npm-mongo@6.18.1
 ordered-dict@1.2.1
 promise@1.0.1
@@ -69,6 +68,7 @@ reload@1.3.3
 retry@1.1.2
 roles@1.1.1
 routepolicy@1.1.3
+rspack@1.4.0
 sha@1.0.11
 shell-server@0.7.2
 socket-stream-client@0.7.3
@@ -76,6 +76,7 @@ standard-minifier-css@1.10.2
 standard-minifier-js@3.3.1
 static-html@1.5.0
 static-html-tools@1.0.0
+tools-core@1.4.0
 tracker@1.3.5
 typescript@5.11.2
 underscore@1.6.4

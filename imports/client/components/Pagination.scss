@@ -1,4 +1,4 @@
-@import "../constants/variables";
+@use "../constants/variables" as *;
 
 .paginate {
 	width: 100%;
@@ -17,9 +17,18 @@
 			color: $color-paginate;
 		}
 
+		a.paginate-link {
+			color: $color-paginate;
+		}
+
+		&.page a.paginate-link {
+			text-decoration: underline;
+		}
+
 		&.active {
-			a {
+			a.paginate-link {
 				color: $color-paginate-active;
+				text-decoration: none;
 			}
 		}
 
@@ -37,7 +46,7 @@
 			margin-left: 8px;
 		}
 
-		&:hover {
+		&:not(.active):hover {
 			text-decoration: underline;
 		}
 	}

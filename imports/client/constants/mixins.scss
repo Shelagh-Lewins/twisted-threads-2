@@ -1,4 +1,4 @@
-@import '../constants/variables';
+@use '../constants/variables' as *;
 
 @mixin verticalGuide() {
   background-position: right;

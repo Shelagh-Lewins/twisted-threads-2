@@ -1,4 +1,4 @@
-@import '../constants/variables';
+@use '../constants/variables' as *;
 
 .thread-counts {
   margin: 8px 0 1rem 0;

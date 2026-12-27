@@ -1,4 +1,4 @@
-@import '../constants/variables';
+@use '../constants/variables' as *;
 
 .add-pattern-form {
 	margin-bottom: 16px;

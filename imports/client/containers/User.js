@@ -6,13 +6,11 @@ import {
 // detail of a single user
 
 import React, { PureComponent } from 'react';
-import { Link } from '../modules/reactRouter';
+import { Link } from 'react-router';
 import { Alert, Button, Col, Container, Row, Spinner } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
-import store from '../modules/store';
-import { getIsLoading, setIsLoading } from '../modules/pattern';
 import { isPatternCountCurrent } from '../modules/patternCount';
 import {
   addColorBook,
@@ -95,18 +93,14 @@ class User extends PureComponent {
   }
 
   componentDidUpdate(prevProps) {
-    const { _id, colorBookAdded, dispatch, user } = this.props;
-    const { gotUser, isLoading } = this.state;
+    const { colorBookAdded, isLoading, user } = this.props;
+    const { gotUser } = this.state;
 
     // wait for user details to load
     if (!gotUser && !isLoading && user) {
       this.setState({
         gotUser: true,
       });
-    }
-
-    if (gotUser && _id !== prevProps._id) {
-      dispatch(setIsLoading(true));
     }
 
     // automatically select a new color book
@@ -693,7 +687,6 @@ function mapStateToProps(state, ownProps) {
     filterPatternTypes,
     filterWillRepeat,
     isAuthenticated: getIsAuthenticated(state),
-    isLoading: state.pattern.isLoading,
     isVerified: getIsVerified(state),
     itemsPerPage,
     patternCount: state.pattern.patternCount,
@@ -709,7 +702,6 @@ function mapStateToProps(state, ownProps) {
 const Tracker = withTracker((props) => {
   const {
     _id,
-    dispatch,
     filterHasIdlePicks,
     filterHasMissedHole,
     filterIsTwistNeutral,
@@ -725,11 +717,9 @@ const Tracker = withTracker((props) => {
     searchTerm,
     tab,
   } = props;
-  const state = store.getState();
-  const isLoading = getIsLoading(state);
 
-  Meteor.subscribe('users', [_id]);
-  Meteor.subscribe('colorBooks', _id);
+  const userHandle = Meteor.subscribe('users', [_id]);
+  const colorBooksHandle = Meteor.subscribe('colorBooks', _id);
   Meteor.subscribe('tags');
 
   let handle;
@@ -814,27 +804,11 @@ const Tracker = withTracker((props) => {
       break;
   }
 
-  // setTimeout prevents warning:
-  // Warning: Cannot update a component (`ConnectFunction`) while rendering a different component (`ForwardRef`)
-  if (handle) {
-    if (
-      isLoading &&
-      handle.ready() &&
-      handle.secondaryHandles?.ready() !== false
-    ) {
-      setTimeout(() => {
-        dispatch(setIsLoading(false));
-      }, 1);
-    } else if (!isLoading && !handle.ready() && tab !== 'patterns') {
-      setTimeout(() => {
-        dispatch(setIsLoading(true));
-      }, 1);
-    }
-  } else if (isLoading) {
-    setTimeout(() => {
-      dispatch(setIsLoading(false));
-    }, 1);
-  }
+  const isLoading =
+    !userHandle.ready() ||
+    (tab === 'colorbooks' && !colorBooksHandle.ready()) ||
+    (tab === 'sets' &&
+      (!handle.ready() || handle.secondaryHandles.ready() === false));
 
   // pass database data as props
   return {
@@ -849,6 +823,7 @@ const Tracker = withTracker((props) => {
       !!handle &&
       !pageError &&
       (!handle.ready() || !handle.secondaryHandles.ready()),
+    isLoading,
     pageError,
     patterns,
     patternsInSets,

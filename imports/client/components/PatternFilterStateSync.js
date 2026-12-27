@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
 import { createSelector } from 'reselect';
-import { useLocation } from '../modules/reactRouter';
+import { useLocation } from 'react-router';
 import { setPatternFilters } from '../modules/pattern';
 import { useRouterHistory } from '../modules/routerCompat';
 import {

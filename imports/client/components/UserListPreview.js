@@ -2,7 +2,7 @@
 // displayed on home page
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Link } from '../modules/reactRouter';
+import { Link } from 'react-router';
 import { Button } from 'react-bootstrap';
 
 import UserSummary from './UserSummary';

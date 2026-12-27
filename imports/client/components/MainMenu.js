@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Link, matchPath } from '../modules/reactRouter';
+import { Link, matchPath } from 'react-router';
 import PropTypes from 'prop-types';
 import { withRouter } from '../modules/routerCompat';
 import { getIsAuthenticated } from '../modules/auth';

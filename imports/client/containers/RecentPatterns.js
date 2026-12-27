@@ -4,8 +4,6 @@ import { Col, Container, Row } from 'react-bootstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
-import store from '../modules/store';
-import { getIsLoading, setIsLoading } from '../modules/pattern';
 import { PatternPreviews, Tags } from '../../modules/collection';
 import Loading from '../components/Loading';
 import MainMenu from '../components/MainMenu';
@@ -124,16 +122,13 @@ function mapStateToProps(state, ownProps) {
   return {
     currentPageNumber: currentPageNumber, // read the url parameter to find the currentPage
     errors: state.errors,
-    isLoading: getIsLoading(state),
     itemsPerPage,
     pageSkip: (currentPageNumber - 1) * itemsPerPage,
   };
 }
 
 const Tracker = withTracker((props) => {
-  const { dispatch, itemsPerPage, pageSkip } = props;
-  const state = store.getState();
-  const isLoading = getIsLoading(state);
+  const { itemsPerPage, pageSkip } = props;
   const { ready, recentPatterns } = findRecentPatterns();
   const patternCount = recentPatterns.length;
   const sliceEnd = itemsPerPage + pageSkip;
@@ -142,15 +137,8 @@ const Tracker = withTracker((props) => {
 
   Meteor.subscribe('tags');
 
-  if (isLoading && ready) {
-    setTimeout(() => dispatch(setIsLoading(false)), 50);
-  } else if (!isLoading && !ready) {
-    setTimeout(() => {
-      dispatch(setIsLoading(true));
-    }, 1);
-  }
-
   return {
+    isLoading: !ready,
     patternCount,
     patterns,
     patternPreviews: PatternPreviews.find().fetch(),

@@ -1,4 +1,4 @@
-@import "../constants/variables";
+@use "../constants/variables" as *;
 
 .add-color-book-form {
 	background: $color-palette-background;

@@ -25,6 +25,8 @@ function Pagination({
 				onPageChange={handlePageClick}
 				containerClassName="pagination"
 				subContainerClassName="pages pagination"
+				pageClassName="page"
+				pageLinkClassName="paginate-link"
 				activeClassName="active"
 			/>
 		</div>

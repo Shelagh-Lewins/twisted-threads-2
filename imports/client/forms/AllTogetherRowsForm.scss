@@ -1,4 +1,4 @@
-@import "../constants/variables";
+@use "../constants/variables" as *;
 
 .all-together-rows-form {
 	margin-top: 8px;

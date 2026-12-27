@@ -6,7 +6,7 @@ import {
   Routes,
   Outlet,
   matchPath,
-} from '../modules/reactRouter';
+} from 'react-router';
 import { connect, Provider } from 'react-redux';
 import { Roles } from 'meteor/roles';
 

@@ -2,7 +2,7 @@ import React, { Component } from 'react';
 import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
-import { Link } from '../modules/reactRouter';
+import { Link } from 'react-router';
 
 import { getIsLoading, login, setIsLoading } from '../modules/auth';
 import { clearErrors } from '../modules/errors';

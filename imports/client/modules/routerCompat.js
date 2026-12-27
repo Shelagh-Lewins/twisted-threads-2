@@ -5,7 +5,7 @@ import {
   useNavigate,
   useNavigationType,
   useParams,
-} from './reactRouter';
+} from 'react-router';
 
 export function useRouterHistory() {
   const location = useLocation();

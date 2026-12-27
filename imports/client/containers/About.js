@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
 import { Button, Col, Container, Row } from 'react-bootstrap';
-import { Link } from '../modules/reactRouter';
+import { Link } from 'react-router';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
 import MainMenu from '../components/MainMenu';

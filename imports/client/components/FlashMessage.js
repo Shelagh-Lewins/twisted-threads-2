@@ -1,6 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Button } from 'react-bootstrap';
+import { CloseButton } from 'react-bootstrap';
 
 import './FlashMessage.scss';
 
@@ -10,9 +10,7 @@ export default function FlashMessage({ message, type, onClick }) {
   return (
     <div className={`flash-message ${type}`}>
       <span>{message}</span>
-      <Button
-        type='button'
-        className='btn-close'
+      <CloseButton
         aria-label='Close'
         title='Close'
         onClick={onClick}
