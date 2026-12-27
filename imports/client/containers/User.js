@@ -7,7 +7,7 @@ import {
 
 import React, { PureComponent } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Col, Container, Row, Spinner } from 'reactstrap';
+import { Alert, Button, Col, Container, Row, Spinner } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
@@ -232,7 +232,7 @@ class User extends PureComponent {
     const addButton = (
       <Button
         className='add'
-        color='primary'
+        variant='primary'
         onClick={this.handleClickAddColorBookButton}
         title='Add color book'
       >
@@ -243,7 +243,7 @@ class User extends PureComponent {
     return (
       <>
         <Row>
-          <Col lg='12'>
+          <Col lg={12}>
             {canCreate && (
               <div className='add-controls'>
                 {!showAddColorBookForm && addButton}
@@ -262,7 +262,7 @@ class User extends PureComponent {
         )}
         {!showAddColorBookForm && colorBooks.length > 0 && (
           <Row>
-            <Col md='12' className='color-books-user'>
+            <Col md={12} className='color-books-user'>
               {colorBooks.length > 0 &&
                 colorBooks.map((colorBook) => (
                   <ColorBookSummary
@@ -323,6 +323,24 @@ class User extends PureComponent {
         {!showAddPatternForm && (
           <>
             <PatternFilterForm />
+            <Container>
+              {!pageError && countError && (
+                <Alert variant='danger'>
+                  Unable to count patterns. {countError}{' '}
+                  <Button variant='link' onClick={retryPatternPage}>
+                    Try again
+                  </Button>
+                </Alert>
+              )}
+              {pageError && (
+                <Alert variant='danger'>
+                  Unable to load patterns. {pageError}{' '}
+                  <Button variant='link' onClick={retryPatternPage}>
+                    Try again
+                  </Button>
+                </Alert>
+              )}
+            </Container>
             <PaginatedList
               currentPageNumber={currentPageNumber}
               dispatch={dispatch}
@@ -333,28 +351,13 @@ class User extends PureComponent {
               useForcePage
               resultCountLabel='pattern'
             >
-              {!pageError && countError && (
-                <Alert color='danger'>
-                  Unable to count patterns. {countError}{' '}
-                  <Button color='link' onClick={retryPatternPage}>
-                    Try again
-                  </Button>
-                </Alert>
-              )}
-              {pageError ? (
-                <Alert color='danger'>
-                  Unable to load patterns. {pageError}{' '}
-                  <Button color='link' onClick={retryPatternPage}>
-                    Try again
-                  </Button>
-                </Alert>
-              ) : isPatternsLoading ? (
+              {pageError ? null : isPatternsLoading ? (
                 <div
                   aria-label='Loading patterns'
                   className='d-flex justify-content-center py-5'
                   role='status'
                 >
-                  <Spinner color='secondary' />
+                  <Spinner variant='secondary' />
                 </div>
               ) : (
                 <PatternList

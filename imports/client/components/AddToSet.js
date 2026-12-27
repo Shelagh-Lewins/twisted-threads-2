@@ -3,7 +3,7 @@
 
 import React, { Component } from 'react';
 import ReactDOM from 'react-dom';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 import { addPatternToSet, addSet, removePatternFromSet } from '../modules/set';
@@ -146,7 +146,7 @@ class AddToSet extends Component {
           <Button
             type='button'
             onClick={this.handleClickAddToSetButton}
-            color='default'
+            variant='light'
             title={tooltip}
           >
             <span className='icon' style={style} />

@@ -5,7 +5,14 @@ import {
 } from '../modules/patternPage';
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Alert, Button, Col, Container, Row, Spinner } from 'reactstrap';
+import {
+  Alert,
+  Button,
+  Col,
+  Container,
+  Row,
+  Spinner,
+} from 'react-bootstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
@@ -70,7 +77,7 @@ class NewPatterns extends Component {
           {isLoading && <Loading />}
           <Container>
             <Row>
-              <Col lg='12'>
+              <Col lg={12}>
                 <h1>New patterns</h1>
               </Col>
             </Row>
@@ -78,6 +85,24 @@ class NewPatterns extends Component {
           {!isLoading && (
             <>
               <PatternFilterForm />
+              <Container>
+                {!pageError && countError && (
+                  <Alert variant='danger'>
+                    Unable to count patterns. {countError}{' '}
+                    <Button variant='link' onClick={retryPatternPage}>
+                      Try again
+                    </Button>
+                  </Alert>
+                )}
+                {pageError && (
+                  <Alert variant='danger'>
+                    Unable to load patterns. {pageError}{' '}
+                    <Button variant='link' onClick={retryPatternPage}>
+                      Try again
+                    </Button>
+                  </Alert>
+                )}
+              </Container>
               <PaginatedList
                 currentPageNumber={currentPageNumber}
                 dispatch={dispatch}
@@ -88,28 +113,13 @@ class NewPatterns extends Component {
                 useForcePage
                 resultCountLabel='pattern'
               >
-                {!pageError && countError && (
-                  <Alert color='danger'>
-                    Unable to count patterns. {countError}{' '}
-                    <Button color='link' onClick={retryPatternPage}>
-                      Try again
-                    </Button>
-                  </Alert>
-                )}
-                {pageError ? (
-                  <Alert color='danger'>
-                    Unable to load patterns. {pageError}{' '}
-                    <Button color='link' onClick={retryPatternPage}>
-                      Try again
-                    </Button>
-                  </Alert>
-                ) : isResultsLoading ? (
+                {pageError ? null : isResultsLoading ? (
                   <div
                     aria-label='Loading patterns'
                     className='d-flex justify-content-center py-5'
                     role='status'
                   >
-                    <Spinner color='secondary' />
+                    <Spinner variant='secondary' />
                   </div>
                 ) : (
                   <PatternList

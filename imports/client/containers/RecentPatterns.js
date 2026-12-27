@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Col, Container, Row } from 'reactstrap';
+import { Col, Container, Row } from 'react-bootstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
@@ -59,7 +59,7 @@ class RecentPatterns extends Component {
           {isLoading && <Loading />}
           <Container>
             <Row>
-              <Col lg='12'>
+              <Col lg={12}>
                 <h1>Recently viewed patterns</h1>
               </Col>
             </Row>
@@ -83,7 +83,7 @@ class RecentPatterns extends Component {
           {!isLoading && patternCount === 0 && (
             <Container>
               <Row>
-                <Col lg='12'>There are no patterns to display</Col>
+                <Col lg={12}>There are no patterns to display</Col>
               </Row>
             </Container>
           )}

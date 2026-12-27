@@ -1,7 +1,7 @@
 // add rows to an 'individual' type pattern
 
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import validateInteger from '../modules/validateInteger';
@@ -85,7 +85,7 @@ const TwillWeavingStartRowForm = (props) => {
 						) : null}
 					</label>
 					<div className="controls">
-						<Button type="submit" color="primary">Set start row</Button>
+						<Button type="submit" variant="primary">Set start row</Button>
 					</div>
 				</div>
 			</form>

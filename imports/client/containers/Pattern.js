@@ -1,7 +1,7 @@
 // detail of a single pattern
 
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { Button, CloseButton } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -425,6 +425,7 @@ class Pattern extends PureComponent {
           type='button'
           onClick={this.copyPatternId}
           className='btn btn-default'
+          variant='secondary'
         >
           Copy pattern ID
         </Button>
@@ -432,6 +433,7 @@ class Pattern extends PureComponent {
           type='button'
           onClick={this.copyPatternUrl}
           className='btn btn-default'
+          variant='secondary'
         >
           Copy pattern URL
         </Button>
@@ -510,6 +512,7 @@ class Pattern extends PureComponent {
             type='button'
             onClick={this.onChangeIsPublic}
             className='btn btn-default'
+            variant='secondary'
           >
             {buttonText}
           </Button>
@@ -533,6 +536,7 @@ class Pattern extends PureComponent {
             type='button'
             onClick={this.onToggleImageUploader}
             title='Add images'
+            variant='secondary'
           >
             Add images
           </Button>
@@ -566,9 +570,8 @@ class Pattern extends PureComponent {
 
       return (
         <div className='pattern-images selected'>
-          <Button
-            type='button'
-            className='close btn-close btn-close-white'
+          <CloseButton
+            className='close btn-close-white'
             aria-label='Close'
             onClick={() => this.onClickPatternImageThumbnail(null)}
             title='Close'
@@ -615,6 +618,7 @@ class Pattern extends PureComponent {
               <div className='controls'>
                 {canEdit && (
                   <Button
+                    variant='secondary'
                     onClick={this.onRemovePatternImage}
                     title='Delete image'
                     value={_id}

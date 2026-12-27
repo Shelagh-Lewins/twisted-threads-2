@@ -1,5 +1,5 @@
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 import {
@@ -198,12 +198,12 @@ class WeavingDesignIndividual extends PureComponent {
     return (
       <div className='controls'>
         {isEditing ? (
-          <Button color='primary' onClick={this.toggleEditWeaving}>
+          <Button variant='primary' onClick={this.toggleEditWeaving}>
             Done
           </Button>
         ) : (
           <Button
-            color='primary'
+            variant='primary'
             disabled={!hasBorder}
             onClick={this.toggleEditWeaving}
             title={

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -68,6 +68,7 @@ function SetSummary(props) {
   const buttonRemove = (
     <Button
       type='button'
+      variant='secondary'
       onClick={() => handleClickButtonRemove()}
       title='Delete set'
     >

@@ -1,7 +1,7 @@
 // Navbar.js
 
 import React, { Component } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
 import { Link, withRouter } from 'react-router-dom';
@@ -165,6 +165,7 @@ class Navbar extends Component {
           <Button
             disabled={canCreatePattern === false}
             type='button'
+            variant='secondary'
             onClick={() => this.handleClickButtonUpload({ _id: patternId })}
             title='Import pattern from file'
           >
@@ -194,6 +195,7 @@ class Navbar extends Component {
       const buttonDownload = (
         <Button
           type='button'
+          variant='secondary'
           onClick={() => this.handleClickButtonDownload({ _id: patternId })}
           title='Download pattern'
         >
@@ -212,6 +214,7 @@ class Navbar extends Component {
         <Button
           disabled={canCreatePattern === false}
           type='button'
+          variant='secondary'
           onClick={() => this.handleClickButtonCopy({ _id: patternId })}
           title='Copy pattern'
         >
@@ -241,6 +244,7 @@ class Navbar extends Component {
       const buttonRemove = (
         <Button
           type='button'
+          variant='secondary'
           onClick={() =>
             this.handleClickButtonRemove({ _id: patternId, name: pattern.name })
           }

@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Col, Container, Row } from 'reactstrap';
+import { Col, Container, Row } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
 import {
@@ -99,7 +99,7 @@ class People extends Component {
           {isLoading && <Loading />}
           <Container>
             <Row>
-              <Col lg='12'>
+              <Col lg={12}>
                 <h1>People</h1>
               </Col>
             </Row>

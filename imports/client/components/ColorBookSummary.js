@@ -1,6 +1,6 @@
 import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import {
   getRemoveColorBookMessage,
@@ -46,6 +46,7 @@ function ColorBookSummary({
     <Button
       disabled={isEditingColorBook}
       type='button'
+      variant='secondary'
       onClick={() => handleClickButtonCopy({ _id, name })}
       title='Copy colour book'
     >
@@ -60,7 +61,7 @@ function ColorBookSummary({
   const selectedButtons = (
     <div className='selected-buttons'>
       <Button
-        color='secondary'
+        variant='secondary'
         disabled={isEditingColorBook}
         onClick={() => handleEditColorBook(true)}
         title='Edit'
@@ -68,7 +69,7 @@ function ColorBookSummary({
         Edit
       </Button>
       <Button
-        color='danger'
+        variant='danger'
         disabled={isEditingColorBook}
         onClick={handleClickRemoveColorBook}
         title='Delete'
@@ -83,7 +84,7 @@ function ColorBookSummary({
       <Button
         className='name'
         type='button'
-        color='default'
+        variant='light'
         onClick={() => handleClickButtonSelect({ _id })}
       >
         <span className='name' title='Colour book'>

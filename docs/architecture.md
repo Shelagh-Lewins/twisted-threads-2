@@ -8,9 +8,9 @@ the implementation is authoritative.
 
 - Meteor 3.3.2 (`.meteor/release`) provides the application runtime, MongoDB
   access, accounts, methods, and publications.
-- React 18 is the UI layer. React Router DOM 5 handles client-side routes.
+- React 19 is the UI layer. React Router DOM 5 handles client-side routes.
 - Redux 5 with React-Redux and Redux Thunk holds application and UI state.
-- Bootstrap 5, Reactstrap, and SCSS are used for styling and UI controls.
+- Bootstrap 5, React-Bootstrap, and SCSS are used for styling and UI controls.
 - Formik is used by forms; SimpleSchema and Collection2 validate Mongo
   collections.
 - Mocha/Chai tests run through Meteor's `meteortesting:mocha` driver.

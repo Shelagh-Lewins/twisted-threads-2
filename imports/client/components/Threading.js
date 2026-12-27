@@ -1,5 +1,5 @@
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 import {
@@ -259,11 +259,11 @@ class Threading extends PureComponent {
     return (
       <div className='controls'>
         {isEditing ? (
-          <Button color='primary' onClick={this.toggleEditThreading}>
+          <Button variant='primary' onClick={this.toggleEditThreading}>
             Done
           </Button>
         ) : (
-          <Button color='primary' onClick={this.toggleEditThreading}>
+          <Button variant='primary' onClick={this.toggleEditThreading}>
             {controlsLabel}
           </Button>
         )}

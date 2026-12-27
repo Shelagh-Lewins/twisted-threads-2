@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { Button } from 'reactstrap';
+import { Button, CloseButton } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
 import { useDropzone } from 'react-dropzone';
@@ -144,9 +144,7 @@ function ImageUploader(props) {
       <div className='uploader-container'>
         {/* Dropzone area, disabled during confirmation or upload */}
         <div {...getRootProps({ className: dropzoneClass })}>
-          <Button
-            type='button'
-            className='btn btn-close'
+          <CloseButton
             aria-label='Close'
             onClick={onClose}
             title='Close'
@@ -180,13 +178,13 @@ function ImageUploader(props) {
             </div>
             <div className='preview-actions'>
               <Button
-                color='primary'
+                variant='primary'
                 onClick={handleConfirmUpload}
                 disabled={!selectedFile}
               >
                 Upload Image
               </Button>
-              <Button color='secondary' onClick={handleCancel}>
+              <Button variant='secondary' onClick={handleCancel}>
                 Cancel
               </Button>
             </div>

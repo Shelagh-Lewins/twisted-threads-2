@@ -1,7 +1,7 @@
 // printer-friendly view
 
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { CloseButton } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import { withRouter } from 'react-router-dom';
 import PropTypes from 'prop-types';
@@ -165,9 +165,7 @@ class PrintView extends PureComponent {
         const printHint = (
           <div className='print-hint'>
             <div className='innertube'>
-              <Button
-                type='button'
-                className='btn-close'
+              <CloseButton
                 aria-label='Close'
                 title='close'
                 onClick={this.onClickClose}

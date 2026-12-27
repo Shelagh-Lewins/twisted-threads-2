@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { Formik, Form, useField } from 'formik';
 import PropTypes from 'prop-types';
 
@@ -141,8 +141,8 @@ const BasicForm = (props) => {
 							})}
 						</div>
 						<div className="controls">
-							<Button type="button" color="secondary" onClick={handleCancel}>Cancel</Button>
-							<Button type="submit" color="primary">Save</Button>
+							<Button type="button" variant="secondary" onClick={handleCancel}>Cancel</Button>
+							<Button type="submit" variant="primary">Save</Button>
 						</div>
 					</Form>
 				</>

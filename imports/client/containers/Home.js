@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Col, Container, Row } from 'reactstrap';
+import { Col, Container, Row } from 'react-bootstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import { Link } from 'react-router-dom';
 import PropTypes from 'prop-types';
@@ -118,7 +118,7 @@ class Home extends Component {
           <Container>
             {isLoading && <Loading />}
             <Row>
-              <Col lg='12'>
+              <Col lg={12}>
                 <p>
                   <strong>
                     Welcome to Twisted Threads, the online app for tablet

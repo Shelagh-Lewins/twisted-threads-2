@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button, CloseButton } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import './UploadPatternForm.scss';
@@ -64,9 +64,7 @@ const UploadPatternForm = (props) => {
   return (
     <div className='upload-pattern-form'>
       <form onSubmit={formik.handleSubmit}>
-        <Button
-          type='button'
-          className='btn-close'
+        <CloseButton
           aria-label='Close'
           title='Close'
           onClick={onClickClose}
@@ -104,7 +102,7 @@ const UploadPatternForm = (props) => {
             ) : null}
           </label>
         </div>
-        <Button type='submit' color='primary'>
+        <Button type='submit' variant='primary'>
           Import pattern
         </Button>
       </form>

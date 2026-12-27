@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
 
@@ -14,9 +14,11 @@ function WeavingInstructionsAllTogetherPrint(props) {
 	const renderRowDirectionButton = (direction, index) => (
 		<Button
 			disabled={true}
+			className="disabled"
 			key={`row-${index}`}
 			onClick={() => {}}
 			value={index}
+			variant="secondary"
 		>
 			{direction === 'F' ? 'F' : 'B'}
 			<span className="row-number">{index + 1}</span>

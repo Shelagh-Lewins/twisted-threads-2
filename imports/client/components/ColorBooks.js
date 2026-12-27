@@ -2,17 +2,13 @@
 
 import React, { PureComponent } from 'react';
 import ReactDOM from 'react-dom';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { addColorBook, removeColorBook } from '../modules/colorBook';
 import { getRemoveColorBookMessage } from '../../modules/parameters';
 import AddColorBookForm from '../forms/AddColorBookForm';
 import ColorBook from './ColorBook';
 import './ColorBooks.scss';
-
-// colors have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
 
 class ColorBooks extends PureComponent {
   constructor(props) {

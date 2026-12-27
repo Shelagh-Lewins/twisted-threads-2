@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import {
@@ -97,10 +97,10 @@ const EditableTextForm = ({
         </label>
       </div>
       <div className='controls'>
-        <Button type='button' color='secondary' onClick={handleCancel}>
+        <Button type='button' variant='secondary' onClick={handleCancel}>
           Cancel
         </Button>
-        <Button type='submit' color='primary'>
+        <Button type='submit' variant='primary'>
           Save
         </Button>
       </div>

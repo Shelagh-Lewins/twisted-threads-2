@@ -3,7 +3,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 
 import UserSummary from './UserSummary';
 import './ItemListPreview.scss';
@@ -25,7 +25,7 @@ const UserListPreview = (props) => {
       )}
       {usersToShow.length > 0 && (
         <>
-          <Button className='more' color='secondary' tag={Link} to={url}>
+          <Button className='more' variant='secondary' as={Link} to={url}>
             More...
           </Button>
           <ul>

@@ -2,7 +2,7 @@ import React, { Component } from 'react';
 import { connect } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { withTracker } from 'meteor/react-meteor-data';
-import { Button, Col, Container, Row } from 'reactstrap';
+import { Button, Col, Container, Row } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import store from '../modules/store';
 import { getIsLoading, setIsLoading } from '../modules/pattern';
@@ -103,7 +103,7 @@ class Set extends Component {
           <>
             <Container>
               <Row>
-                <Col lg='12'>
+                <Col lg={12}>
                   <div className='set-page-name'>
                     <span
                       className='icon'
@@ -142,7 +142,7 @@ class Set extends Component {
                   {canEdit && (
                     <Button
                       type='button'
-                      color='danger'
+                      variant='danger'
                       onClick={() => this.handleClickButtonRemove()}
                       title='Delete set'
                     >
@@ -166,7 +166,7 @@ class Set extends Component {
             {!isLoading && patternCount === 0 && (
               <Container>
                 <Row>
-                  <Col lg='12'>There are no patterns to display</Col>
+                  <Col lg={12}>There are no patterns to display</Col>
                 </Row>
               </Container>
             )}

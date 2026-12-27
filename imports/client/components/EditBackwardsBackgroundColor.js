@@ -1,5 +1,5 @@
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 import InlineColorPicker from './InlineColorPicker';
@@ -117,16 +117,16 @@ class EditBackwardsBackgroundColor extends PureComponent {
       >
         <div className='controls'>
           {isEditing ? (
-            <Button color='primary' onClick={this.toggleIsEditing}>
+            <Button variant='primary' onClick={this.toggleIsEditing}>
               Done
             </Button>
           ) : (
-            <Button color='primary' onClick={this.toggleIsEditing}>
+            <Button variant='primary' onClick={this.toggleIsEditing}>
               Edit backwards turning colour
             </Button>
           )}
           {!isEditing && (
-            <Button color='primary' onClick={this.restoreDefaultColor}>
+            <Button variant='primary' onClick={this.restoreDefaultColor}>
               Restore default color
             </Button>
           )}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import './RegisterForm.scss';
@@ -186,7 +186,7 @@ const RegisterForm = (props) => {
 
 			<Button
 				type='submit'
-				color='primary'
+				variant='primary'
 				disabled={!enableRegisterButton}
 			>
 				Create an account

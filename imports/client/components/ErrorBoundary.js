@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 
 // Keeps a rendering error in one part of the page from unmounting the whole app.
@@ -14,7 +14,6 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error) {
-
     console.error(error);
   }
 

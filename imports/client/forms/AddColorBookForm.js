@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { Formik } from 'formik';
 import PropTypes from 'prop-types';
 import {
@@ -129,10 +129,10 @@ const BasicForm = (props) => {
           {renderEditColorPanel()}
           {renderSwatches(handleChange)}
           <div className='controls'>
-            <Button type='button' color='secondary' onClick={handleCancel}>
+            <Button type='button' variant='secondary' onClick={handleCancel}>
               Cancel
             </Button>
-            <Button type='submit' color='primary'>
+            <Button type='submit' variant='primary'>
               Create
             </Button>
           </div>

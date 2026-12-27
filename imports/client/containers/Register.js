@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { Container, Row, Col } from 'reactstrap';
+import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 
@@ -42,7 +42,7 @@ class Register extends Component {
 					)}
 					{!Meteor.userId() && (
 						<Row>
-							<Col lg='12'>
+							<Col lg={12}>
 								<h1>Create an account</h1>
 								<RegisterForm handleSubmit={this.handleSubmit} />
 							</Col>

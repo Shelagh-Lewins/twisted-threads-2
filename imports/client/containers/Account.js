@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { Button, Container, Row, Col } from 'reactstrap';
+import { Button, Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import { Link } from 'react-router-dom';
 import PropTypes from 'prop-types';
@@ -103,7 +103,7 @@ class Account extends Component {
           <p>
             <Button
               type='button'
-              color='primary'
+              variant='primary'
               onClick={this.onSendVerificationEmail}
             >
               Resend verification email
@@ -157,7 +157,7 @@ class Account extends Component {
               <label htmlFor='add-user-role'>role: </label>
               <input type='text' id='add-user-role' name='add-user-role' />
               <br />
-              <Button color='secondary' type='submit'>
+              <Button variant='secondary' type='submit'>
                 Add user to role
               </Button>
             </form>
@@ -192,7 +192,7 @@ class Account extends Component {
                 name='remove-user-role'
               />
               <br />
-              <Button color='secondary' type='submit'>
+              <Button variant='secondary' type='submit'>
                 Remove user from role
               </Button>
             </form>
@@ -216,14 +216,14 @@ class Account extends Component {
             {isAuthenticated && (
               <>
                 <Row>
-                  <Col lg='12'>
+                  <Col lg={12}>
                     {userEmail && <p>Email address: {userEmail}</p>}
                     {emailStatus}
                     <hr />
                   </Col>
                 </Row>
                 <Row>
-                  <Col lg='12'>
+                  <Col lg={12}>
                     <p>
                       <Link to='change-password'>Change password</Link>
                     </p>
@@ -231,11 +231,11 @@ class Account extends Component {
                   </Col>
                 </Row>
                 <Row>
-                  <Col lg='12'>
+                  <Col lg={12}>
                     <p>
                       <Button
                         type='button'
-                        color='danger'
+                        variant='danger'
                         onClick={this.onLogout}
                       >
                         Logout

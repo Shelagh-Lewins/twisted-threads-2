@@ -55,7 +55,7 @@ Twisted Threads 2 is a web application for tablet weaving built with Meteor, Rea
 ### UI Components & Styling
 
 - **Bootstrap:** 5.3.3
-- **Reactstrap:** 9.2.3
+- **React-Bootstrap:** 2.10.10
 - **SCSS:** Styling system
 - **React Widgets:** 4.6.1
 - **React Color:** 2.19.3 (color picker)

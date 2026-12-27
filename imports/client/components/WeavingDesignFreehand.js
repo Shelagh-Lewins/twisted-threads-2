@@ -1,5 +1,5 @@
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import {
   addWeavingRows,
@@ -206,11 +206,11 @@ class WeavingDesignFreehand extends PureComponent {
     return (
       <div className='controls'>
         {isEditing ? (
-          <Button color='primary' onClick={this.toggleEditWeaving}>
+          <Button variant='primary' onClick={this.toggleEditWeaving}>
             Done
           </Button>
         ) : (
-          <Button color='primary' onClick={this.toggleEditWeaving}>
+          <Button variant='primary' onClick={this.toggleEditWeaving}>
             Edit weaving chart
           </Button>
         )}
