@@ -1,7 +1,7 @@
 // Shown after successful registration of a new user
 
 import React, { Component } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';

@@ -3,7 +3,7 @@
 import React, { PureComponent } from 'react';
 import { Button, CloseButton } from 'react-bootstrap';
 import { connect } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import PropTypes from 'prop-types';
 import {

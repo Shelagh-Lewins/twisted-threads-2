@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { Button, Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 import PropTypes from 'prop-types';
 import { FLASH_MESSAGE_TEXTS } from '../../modules/parameters';
 
@@ -225,7 +225,7 @@ class Account extends Component {
                 <Row>
                   <Col lg={12}>
                     <p>
-                      <Link to='change-password'>Change password</Link>
+                      <Link to='/change-password'>Change password</Link>
                     </p>
                     <hr />
                   </Col>

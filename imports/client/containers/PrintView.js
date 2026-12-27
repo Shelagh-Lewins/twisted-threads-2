@@ -3,8 +3,8 @@
 import React, { PureComponent } from 'react';
 import { CloseButton } from 'react-bootstrap';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router-dom';
 import PropTypes from 'prop-types';
+import { withRouter } from '../modules/routerCompat';
 import PageWrapper from '../components/PageWrapper';
 import {
   getCombinedNumberOfTablets,

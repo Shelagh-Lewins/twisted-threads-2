@@ -5,10 +5,10 @@ import { Button, Col, Row } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
-import { useHistory } from 'react-router-dom';
 import validateInteger from '../modules/validateInteger';
 import { setPatternFilters, updateFilterRemove } from '../modules/pattern';
 import { mergePatternFilterQuery } from '../modules/patternPage';
+import { useRouterHistory } from '../modules/routerCompat';
 import {
   ALLOWED_HOLES,
   ALLOWED_PATTERN_TYPES,
@@ -35,7 +35,7 @@ const PatternFilterForm = (props) => {
     searchTerm,
     willRepeat,
   } = props;
-  const history = useHistory();
+  const history = useRouterHistory();
   const filterTimeout = useRef(null);
 
   const updateSearchInUrl = (filters) => {

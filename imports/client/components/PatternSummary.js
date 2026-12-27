@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
-import { Link } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { editIsPublic, removePattern } from '../modules/pattern';
 

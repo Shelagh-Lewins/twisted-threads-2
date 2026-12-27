@@ -4,7 +4,7 @@ import React, { Component } from 'react';
 import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
-import { Link, withRouter } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   getCanCreatePattern,
@@ -25,6 +25,7 @@ import AddToSet from './AddToSet';
 import MainMenu from '../components/MainMenu';
 import './Navbar.scss';
 import { iconColors } from '../../modules/parameters';
+import { withRouter } from '../modules/routerCompat';
 
 class Navbar extends Component {
   constructor(props) {

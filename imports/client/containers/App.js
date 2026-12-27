@@ -3,10 +3,10 @@ import PropTypes from 'prop-types';
 import {
   BrowserRouter as Router,
   Route,
-  Switch,
+  Routes,
+  Outlet,
   matchPath,
-  withRouter,
-} from 'react-router-dom';
+} from '../modules/reactRouter';
 import { connect, Provider } from 'react-redux';
 import { Roles } from 'meteor/roles';
 
@@ -62,6 +62,7 @@ import {
 import { getPatternLayoutRevision } from '../../modules/patternLayout';
 import { clearAllEditModes } from '../modules/editingUtils';
 import AppContext from '../modules/appContext';
+import { RoutedPage, withRouter } from '../modules/routerCompat';
 import Navbar from '../components/Navbar';
 import Login from './Login';
 import Register from './Register';
@@ -89,9 +90,6 @@ import {
 } from '../../modules/parameters';
 import './App.scss';
 
-// for optional url parameter with specified options, use regex: https://stackoverflow.com/questions/47369023/react-router-v4-allow-only-certain-parameters-in-url
-// this allows pattern/id/tabname and pattern/id/weaving with different components
-
 library.add(
   faBookOpen,
   faQuestionCircle,
@@ -111,7 +109,7 @@ library.add(
 
 const PrintViewContainer = () => (
   <div className='app-container'>
-    <Route exact path='/pattern/:id/print-view' component={WeavingPrintView} />
+    <RoutedPage component={WeavingPrintView} />
   </div>
 );
 
@@ -122,33 +120,7 @@ const DefaultContainer = () => (
   <div className='app-container'>
     <Navbar />
     <div className='main-container'>
-      <Route exact path='/login' component={Login} />
-      <Route exact path='/register' component={Register} />
-      <Route exact path='/welcome' component={Welcome} />
-      <Route exact path='/account' component={Account} />
-      <Route exact path='/verify-email/:token' component={VerifyEmail} />
-      <Route exact path='/change-password' component={ChangePassword} />
-      <Route exact path='/forgot-password' component={ForgotPassword} />
-      <Route exact path='/reset-password/:token' component={ResetPassword} />
-      <Route exact path='/' component={Home} />
-      <Route exact path='/recent-patterns' component={RecentPatterns} />
-      <Route exact path='/new-patterns' component={NewPatterns} />
-      <Route exact path='/all-patterns' component={AllPatterns} />
-      <Route exact path='/people' component={People} />
-      <Route exact path='/about' component={About} />
-      <Route exact path='/faq' component={FAQPage} />
-      <Route exact path='/pattern/:id/:tab(design|info)?' component={Pattern} />
-      <Route
-        exact
-        path='/pattern/:id/weaving'
-        component={InteractiveWeavingChart}
-      />
-      <Route exact path='/set/:id' component={Set} />
-      <Route
-        exact
-        path='/user/:id/:tab(profile|patterns|colorbooks|sets)?'
-        component={User}
-      />
+      <Outlet />
     </div>
   </div>
 );
@@ -158,14 +130,112 @@ function App() {
     <Provider store={store}>
       <Router>
         <DatabaseProvider>
-          <Switch>
+          <Routes>
             <Route
-              exact
               path='/pattern/:id/print-view'
-              component={PrintViewContainer}
+              element={<PrintViewContainer />}
             />
-            <Route component={DefaultContainer} />
-          </Switch>
+            <Route element={<DefaultContainer />}>
+              <Route path='/login' element={<RoutedPage component={Login} />} />
+              <Route
+                path='/register'
+                element={<RoutedPage component={Register} />}
+              />
+              <Route
+                path='/welcome'
+                element={<RoutedPage component={Welcome} />}
+              />
+              <Route
+                path='/account'
+                element={<RoutedPage component={Account} />}
+              />
+              <Route
+                path='/verify-email/:token'
+                element={<RoutedPage component={VerifyEmail} />}
+              />
+              <Route
+                path='/change-password'
+                element={<RoutedPage component={ChangePassword} />}
+              />
+              <Route
+                path='/forgot-password'
+                element={<RoutedPage component={ForgotPassword} />}
+              />
+              <Route
+                path='/reset-password/:token'
+                element={<RoutedPage component={ResetPassword} />}
+              />
+              <Route path='/' element={<RoutedPage component={Home} />} />
+              <Route
+                path='/recent-patterns'
+                element={<RoutedPage component={RecentPatterns} />}
+              />
+              <Route
+                path='/new-patterns'
+                element={<RoutedPage component={NewPatterns} />}
+              />
+              <Route
+                path='/all-patterns'
+                element={<RoutedPage component={AllPatterns} />}
+              />
+              <Route path='/people' element={<RoutedPage component={People} />} />
+              <Route path='/about' element={<RoutedPage component={About} />} />
+              <Route path='/faq' element={<RoutedPage component={FAQPage} />} />
+              <Route
+                path='/pattern/:id'
+                element={<RoutedPage component={Pattern} />}
+              />
+              <Route
+                path='/pattern/:id/design'
+                element={
+                  <RoutedPage component={Pattern} params={{ tab: 'design' }} />
+                }
+              />
+              <Route
+                path='/pattern/:id/info'
+                element={
+                  <RoutedPage component={Pattern} params={{ tab: 'info' }} />
+                }
+              />
+              <Route
+                path='/pattern/:id/weaving'
+                element={<RoutedPage component={InteractiveWeavingChart} />}
+              />
+              <Route
+                path='/set/:id'
+                element={<RoutedPage component={Set} />}
+              />
+              <Route
+                path='/user/:id'
+                element={<RoutedPage component={User} />}
+              />
+              <Route
+                path='/user/:id/profile'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'profile' }} />
+                }
+              />
+              <Route
+                path='/user/:id/patterns'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'patterns' }} />
+                }
+              />
+              <Route
+                path='/user/:id/colorbooks'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'colorbooks' }} />
+                }
+              />
+              <Route
+                path='/user/:id/sets'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'sets' }} />
+                }
+              />
+              <Route path='*' element={null} />
+            </Route>
+          </Routes>
         </DatabaseProvider>
       </Router>
     </Provider>
@@ -280,11 +350,10 @@ export const withDatabase = withTracker((props) => {
 
     values.sets = Sets.find().fetch();
 
-    const matchPattern = matchPath(pathname, {
+    const matchPattern = matchPath({
       path: '/pattern/:id',
-      exact: false,
-      strict: false,
-    });
+      end: false,
+    }, pathname);
 
     if (matchPattern) {
       // on any pattern route, page component and Navbar need pattern data

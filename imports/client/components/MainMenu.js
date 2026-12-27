@@ -1,7 +1,8 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Link, matchPath, withRouter } from 'react-router-dom';
+import { Link, matchPath } from '../modules/reactRouter';
 import PropTypes from 'prop-types';
+import { withRouter } from '../modules/routerCompat';
 import { getIsAuthenticated } from '../modules/auth';
 import {
   getSelectedMainMenuItem,
@@ -101,11 +102,10 @@ class MainMenu extends Component {
       const { pathname } = location;
       this.mainMenuItems.map((menuItem) => {
         if (
-          matchPath(pathname, {
+          matchPath({
             path: menuItem.url,
-            exact: true,
-            strict: false,
-          })
+            end: true,
+          }, pathname)
         ) {
           dispatch(setSelectedMainMenuItem(menuItem.value));
         }

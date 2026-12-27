@@ -2,7 +2,7 @@ import React, { Component } from 'react';
 import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
-import { Link } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 
 import { getIsLoading, login, setIsLoading } from '../modules/auth';
 import { clearErrors } from '../modules/errors';
@@ -54,7 +54,7 @@ class Login extends Component {
               </Row>
               <Row>
                 <Col lg={12}>
-                  <Link to='forgot-password'>Forgot password?</Link>
+                  <Link to='/forgot-password'>Forgot password?</Link>
                 </Col>
               </Row>
             </>

@@ -6,7 +6,7 @@ import {
 // detail of a single user
 
 import React, { PureComponent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 import { Alert, Button, Col, Container, Row, Spinner } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import { withTracker } from 'meteor/react-meteor-data';

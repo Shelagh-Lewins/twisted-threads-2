@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link } from '../modules/reactRouter';
 import { withTracker } from 'meteor/react-meteor-data';
 import { Button, Col, Container, Row } from 'react-bootstrap';
 import PropTypes from 'prop-types';
