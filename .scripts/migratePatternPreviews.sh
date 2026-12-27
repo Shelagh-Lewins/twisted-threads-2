@@ -77,7 +77,7 @@ LENGTH=${#IDS_ARRAY[@]}
 echo "number of patterns without AWS preview" $LENGTH
 
 export PATTERN_IDS
-node $SCRIPTPATH/viewPatterns.js >> $LOGFILE 2>&1
+meteor node "$SCRIPTPATH/viewPatterns.js" >> "$LOGFILE" 2>&1
 
 #for i in "${!IDS_ARRAY[@]}"
 #do
@@ -85,6 +85,6 @@ node $SCRIPTPATH/viewPatterns.js >> $LOGFILE 2>&1
 #   echo "${IDS_ARRAY[$i]}"
 #   PATTERN_ID=${IDS_ARRAY[$i]}
 #   export PATTERN_ID
-#   node $SCRIPTPATH/viewPatterns.js >> $LOGFILE 2>&1
+#   meteor node "$SCRIPTPATH/viewPatterns.js" >> "$LOGFILE" 2>&1
 #done
 

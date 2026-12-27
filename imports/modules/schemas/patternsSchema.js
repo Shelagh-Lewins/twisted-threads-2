@@ -2,7 +2,6 @@ import SimpleSchema from 'simpl-schema';
 import 'meteor/aldeed:collection2/static';
 
 import {
-  MAX_PATTERNS_IN_SET,
   MAX_TEXT_INPUT_LENGTH,
   MAX_TEXT_AREA_LENGTH,
 } from '../parameters';

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { connect } from 'react-redux';
-import { Button, Col, Container, Row } from 'reactstrap';
+import { Col, Container, Row } from 'reactstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
@@ -89,7 +89,7 @@ const mapStateToProps = (state) => ({
   errors: state.errors,
 });
 
-const Tracker = withTracker((props) => {
+const Tracker = withTracker(() => {
   const handle = Meteor.subscribe('faq');
 
   return {

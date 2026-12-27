@@ -27,7 +27,7 @@ Patterns.before.insert((userId, pattern) => {
   pattern.createdAt = new Date();
 });
 
-Patterns.before.update((userId, doc, fieldNames, modifier, options) => {
+Patterns.before.update((userId, doc, fieldNames, modifier) => {
   modifier.$set = modifier.$set || {};
   modifier.$set.modifiedAt = new Date();
 });
@@ -56,7 +56,7 @@ Sets.before.insert((userId, set) => {
   set.createdAt = new Date();
 });
 
-Sets.before.update((userId, doc, fieldNames, modifier, options) => {
+Sets.before.update((userId, doc, fieldNames, modifier) => {
   modifier.$set = modifier.$set || {};
   modifier.$set.modifiedAt = new Date();
 });

@@ -7,6 +7,10 @@ import { DEFAULT_DIRECTION } from '../../modules/parameters';
 
 import './FreehandThreads.scss';
 
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
+
 function FreehandThreads(props) {
   const { palette, selectThread, selectedThread, threadColorIndex } = props;
 

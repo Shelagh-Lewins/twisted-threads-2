@@ -4,7 +4,11 @@ import { expect } from 'chai';
 import { Roles } from 'meteor/roles';
 import { stubUser, callMethodWithUser } from './mockUser';
 import { createPattern, addPatternDataIndividual } from './testData';
-import { PatternImages, ColorBooks } from '../../imports/modules/collection';
+import {
+  PatternImages,
+  ColorBooks,
+  Sets,
+} from '../../imports/modules/collection';
 
 /**
  * Create a pattern for a user
@@ -135,7 +139,6 @@ export async function createOtherUsersPatterns(count = 3) {
  * @param {Object} params - { user, patterns, name, nameSort, description, tags, publicPatternsCount, createdAt }
  * @returns {Promise<string>} setId
  */
-import { Sets } from '../../imports/modules/collection';
 export async function createSetForUser({
   user,
   patterns = [],

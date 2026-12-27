@@ -12,15 +12,9 @@ import { toggleEditMainPatternWeaving } from '../modules/editingUtils';
 import AddRowsForm from '../forms/AddRowsForm';
 import './WeavingDesignDoubleFaced.scss';
 
-// row and tablet have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
-/* eslint-disable react/no-array-index-key */
-
-// the weaving cell is only given button functionality when editing
-// but eslint doesn't pick this up
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
-/* eslint-disable jsx-a11y/no-static-element-interactions */
+// Chart cells and row-delete controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
 
 class WeavingDesignDoubleFaced extends PureComponent {
   constructor(props) {
@@ -130,7 +124,7 @@ class WeavingDesignDoubleFaced extends PureComponent {
 
     const response = confirm(
       `Do you want to delete rows ${rowFirst} and ${rowFirst + 1}?`,
-    ); // eslint-disable-line no-restricted-globals
+    );
 
     if (response === true) {
       dispatch(

@@ -6,11 +6,12 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { removeSet } from '../modules/set';
 import getPatternPreviewAddress from '../modules/getPatternPreviewAddress';
 import SetPreview from './SetPreview';
-import { NUMBER_OF_THUMBNAILS_IN_SET } from '../../modules/parameters';
+import {
+  iconColors,
+  NUMBER_OF_THUMBNAILS_IN_SET,
+} from '../../modules/parameters';
 
 import './SetSummary.scss';
-
-import { iconColors } from '../../modules/parameters';
 
 function SetSummary(props) {
   const {
@@ -55,7 +56,7 @@ function SetSummary(props) {
   }, [patternPreviews, patterns, cacheDate]);
 
   const handleClickButtonRemove = () => {
-    const response = confirm(`Do you want to delete the set "${name}"?`); // eslint-disable-line no-restricted-globals
+    const response = confirm(`Do you want to delete the set "${name}"?`);
 
     if (response === true) {
       dispatch(removeSet(_id));
@@ -92,10 +93,7 @@ function SetSummary(props) {
   }
 
   const tagElms = tags.map((Tagtext, index) => (
-    <span
-      className='tag'
-      key={`tag-${index}`} // eslint-disable-line react/no-array-index-key
-    >
+    <span className='tag' key={`tag-${index}`}>
       {Tagtext}
     </span>
   ));

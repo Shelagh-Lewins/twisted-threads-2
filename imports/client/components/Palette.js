@@ -13,10 +13,9 @@ import InlineColorPicker from './InlineColorPicker';
 import ColorBooks from './ColorBooks';
 import './Palette.scss';
 
-// colors have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
-/* eslint-disable react/no-array-index-key */
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
 
 class Palette extends PureComponent {
   constructor(props) {
@@ -114,7 +113,7 @@ class Palette extends PureComponent {
 
     const response = confirm(
       'Do you want to restore the default colour palette? This will delete your current working palette but will not affect your colour books.',
-    ); // eslint-disable-line no-restricted-globals
+    );
 
     if (response === true) {
       DEFAULT_PALETTE.forEach((colorHexValue, index) => {
@@ -153,12 +152,9 @@ class Palette extends PureComponent {
     const { selectedColorIndex } = this.state;
 
     return (
-      <label // eslint-disable-line jsx-a11y/label-has-associated-control
-        htmlFor='empty-hole'
-        title='Empty hole'
-      >
+      <label htmlFor='empty-hole' title='Empty hole'>
         Empty hole
-        <span // eslint-disable-line jsx-a11y/control-has-associated-label
+        <span
           className={`empty-hole ${selectedColorIndex === -1 ? 'selected' : ''} ${isEditingColorBook ? 'disabled' : ''}`}
           id='empty-hole'
           name='empty-hole'
@@ -183,13 +179,13 @@ class Palette extends PureComponent {
 
           // eslint doesn't associate the label with the span, so I've disabled the rule
           return (
-            <label // eslint-disable-line jsx-a11y/label-has-associated-control
+            <label
               htmlFor={identifier}
               key={identifier}
               title={`Thread color ${color}`}
             >
               Thread color
-              <span // eslint-disable-line jsx-a11y/control-has-associated-label
+              <span
                 className={`color ${selectedColorIndex === colorIndex ? 'selected' : ''} ${isEditingColorBook ? 'disabled' : ''}`}
                 id={identifier}
                 name={identifier}

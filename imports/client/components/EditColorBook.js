@@ -7,6 +7,10 @@ import EditableText from './EditableText';
 
 import './EditColorBook.scss';
 
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
+
 class EditColorBook extends PureComponent {
   constructor(props) {
     const {
@@ -31,7 +35,7 @@ class EditColorBook extends PureComponent {
     }
   }
 
-  handleSubmitEditName = ({ fieldValue, fieldName }) => {
+  handleSubmitEditName = ({ fieldValue }) => {
     const {
       colorBook: { _id },
       dispatch,
@@ -106,7 +110,7 @@ class EditColorBook extends PureComponent {
         key={identifier}
         title='Thread colour'
       >
-        <span // eslint-disable-line jsx-a11y/control-has-associated-label
+        <span
           className={`color ${selectedColorIndex === index ? 'selected' : ''}`}
           key={identifier}
           onClick={() => this.handleClickColor(index)}
@@ -137,7 +141,6 @@ class EditColorBook extends PureComponent {
 
     const nameElm = (
       <EditableText
-        autoFocus={true}
         canEdit={true}
         editButtonText='Edit name'
         fieldName='name'

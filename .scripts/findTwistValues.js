@@ -7,7 +7,7 @@ const puppeteer = require('puppeteer');
 	// debugging tip: disable headless to see browser launch
 	// then you can see what URL it's actually at and what the page looks like
 	// const browser = await puppeteer.launch({args: ['--no-sandbox', '--disable-setuid-sandbox'], ignoreHTTPSErrors: true, headless: false });
-	page = await browser.newPage();
+	const page = await browser.newPage();
 
 	process.on("unhandledRejection", (reason, p) => {
 		console.error("Unhandled Rejection at: Promise", p, "reason:", reason);
@@ -30,7 +30,7 @@ const puppeteer = require('puppeteer');
 
 	// the user must be logged in
 	const result1 = await page.evaluate(({USERNAME, PASSWORD}) => {
-		return new Promise((resolve, reject) => {
+		return new Promise((resolve) => {
 			Meteor.loginWithPassword(USERNAME, PASSWORD, (error) => {
 				if (error) {
 					console.log('error logging in', error);

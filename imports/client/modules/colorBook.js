@@ -50,7 +50,7 @@ export const editIsPublic =
           isPublic,
         },
       },
-      (error, result) => {
+      (error) => {
         if (error) {
           return dispatch(
             logErrors({ 'edit-color-book-is-public': error.reason }),
@@ -74,7 +74,7 @@ export const editColorBookColor =
           colorIndex,
         },
       },
-      (error, result) => {
+      (error) => {
         if (error) {
           return dispatch(logErrors({ 'edit-color-book-color': error.reason }));
         }
@@ -95,7 +95,7 @@ export const editColorBookName =
           name,
         },
       },
-      (error, result) => {
+      (error) => {
         if (error) {
           return dispatch(logErrors({ 'edit-color-book-name': error.reason }));
         }
@@ -105,7 +105,7 @@ export const editColorBookName =
 
 export const removeColorBook = (_id) => (dispatch) => {
   dispatch(clearErrors());
-  Meteor.call('colorBook.remove', _id, (error, result) => {
+  Meteor.call('colorBook.remove', _id, (error) => {
     if (error) {
       return dispatch(logErrors({ 'edit-color-book': error.reason }));
     }
@@ -114,7 +114,7 @@ export const removeColorBook = (_id) => (dispatch) => {
 
 export const copyColorBook = (_id, history) => (dispatch) => {
   dispatch(clearErrors());
-  Meteor.call('colorBook.copy', _id, (error, result) => {
+  Meteor.call('colorBook.copy', _id, (error) => {
     if (error) {
       return dispatch(logErrors({ 'copy-color-book': error.reason }));
     }

@@ -1,5 +1,3 @@
-/* eslint-env mocha */
-
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
 import * as chai from 'chai';
 import chaiAsPromised from 'chai-as-promised';
@@ -19,13 +17,10 @@ import { addPatternDataIndividual } from './testData';
 import {
   MAX_RECENTS,
   MAX_TEXT_AREA_LENGTH,
-  ROLES,
 } from '../../imports/modules/parameters';
 
 chai.use(chaiAsPromised);
 const { assert, expect } = chai;
-
-const sinon = require('sinon');
 
 if (Meteor.isServer) {
   describe('test auth methods', function testauthmethods() {

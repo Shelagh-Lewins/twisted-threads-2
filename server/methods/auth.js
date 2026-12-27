@@ -34,7 +34,8 @@ Meteor.methods({
     const text = await buildServerLogText(
       '[action]: Meteor send verification email',
     );
-    // eslint-disable-next-line no-console
+
+
     console.log(text);
 
     return await Accounts.sendVerificationEmail(userId);
@@ -75,7 +76,7 @@ Meteor.methods({
       // check in case of invalid weaving row
       check(currentWeavingRow, Match.Maybe(Number));
       if (currentWeavingRow < 0 || currentWeavingRow > pattern.numberOfRows) {
-        // eslint-disable-next-line no-param-reassign
+
         entry.currentWeavingRow = 1;
       }
 

@@ -4,10 +4,9 @@ import PropTypes from 'prop-types';
 
 import { getOrientationForTablet } from '../modules/pattern';
 
-// the orientation cell is only given button functionality when editing
-// but eslint doesn't pick this up
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
-/* eslint-disable jsx-a11y/no-static-element-interactions */
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
 
 export function OrientationCell(props) {
   const { handleClickOrientation, isEditing, orientation, tabletIndex } = props;

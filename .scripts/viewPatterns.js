@@ -1,6 +1,6 @@
 // use Puppeteer to log in and visit an array of patterns by _id, for long enough to generate and save the pattern preview
 // an array of _id is loaded from environment variable as a string of comma separated
-// run this file from a bash file e.g. generatePatternPreviews.sh which first saves the pattern _id array
+// Run with meteor node from a bash file, e.g. generatePatternPreviews.sh, which first saves the pattern _id array.
 const puppeteer = require('puppeteer');
 
 (async () => {
@@ -13,7 +13,7 @@ const puppeteer = require('puppeteer');
 	// debugging tip: disable headless to see browser launch
 	// then you can see what URL it's actually at and what the page looks like
 	// const browser = await puppeteer.launch({args: ['--no-sandbox', '--disable-setuid-sandbox'], ignoreHTTPSErrors: true, headless: false });
-	page = await browser.newPage();
+	const page = await browser.newPage();
 
 	process.on('unhandledRejection', (reason, p) => {
 		console.error('Unhandled Rejection at: Promise', p, 'reason:', reason);
@@ -49,7 +49,7 @@ const puppeteer = require('puppeteer');
 	// the user must be logged in
 	const result1 = await page.evaluate(
 		({ USERNAME, PASSWORD }) => {
-			return new Promise((resolve, reject) => {
+			return new Promise((resolve) => {
 				Meteor.loginWithPassword(USERNAME, PASSWORD, (error) => {
 					if (error) {
 						console.log('error logging in', error);
@@ -78,7 +78,7 @@ const puppeteer = require('puppeteer');
 
 		try {
 			await page.goto(patternPageURL);
-		} catch (error) {
+		} catch {
 			console.log('ERROR in page.goto', patternPageURL);
 		}
 		console.log(
@@ -87,7 +87,7 @@ const puppeteer = require('puppeteer');
 
 		try {
 			await page.waitForSelector('.preview-holder svg');
-		} catch (error) {
+		} catch {
 			console.log('ERROR in page.waitForSelector', patternId);
 		}
 		console.log('got selector .preview-holder.svg');

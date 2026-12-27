@@ -1,5 +1,3 @@
-/* eslint-env mocha */
-
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
 import { expect } from 'chai';
 import { PatternImages } from '../../imports/modules/collection';
@@ -567,10 +565,28 @@ if (Meteor.isServer) {
           patternId: pattern._id,
           createdBy: user._id,
         });
+        const bucket = process.env.AWS_BUCKET;
+        const key = image.key;
+        let signalCleanupComplete;
+        const cleanupComplete = new Promise((resolve) => {
+          signalCleanupComplete = resolve;
+        });
+        const originalRemoveCleanupTask =
+          PatternS3ObjectCleanup.removeAsync.bind(PatternS3ObjectCleanup);
+        sinon
+          .stub(PatternS3ObjectCleanup, 'removeAsync')
+          .callsFake(async (selector, ...args) => {
+            const result = await originalRemoveCleanupTask(selector, ...args);
+            if (selector.bucket === bucket && selector.key === key) {
+              signalCleanupComplete();
+            }
+            return result;
+          });
 
         await callMethodWithUser(user._id, 'patternImages.remove', {
           _id: image._id,
         });
+        await cleanupComplete;
 
         const removedImage = await PatternImages.findOneAsync({
           _id: image._id,

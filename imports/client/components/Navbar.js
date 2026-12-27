@@ -47,7 +47,7 @@ class Navbar extends Component {
 
   handleClickButtonRemove = ({ _id, name }) => {
     const { dispatch, history } = this.props;
-    const response = confirm(`Do you want to delete the pattern ${name}?`); // eslint-disable-line no-restricted-globals
+    const response = confirm(`Do you want to delete the pattern ${name}?`);
 
     if (response === true) {
       dispatch(removePattern(_id, history));
@@ -354,7 +354,7 @@ Navbar.propTypes = {
   username: PropTypes.string,
 };
 
-const mapStateToProps = (state, ownProps) => ({
+const mapStateToProps = (state) => ({
   canCreatePattern: getCanCreatePattern(state),
   isAuthenticated: getIsAuthenticated(state),
   isLoading: state.pattern.isLoading,

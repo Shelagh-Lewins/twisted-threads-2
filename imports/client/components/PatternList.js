@@ -56,6 +56,8 @@ const PatternList = (props) => {
 PatternList.propTypes = {
 	'currentPageNumber': PropTypes.number,
 	'dispatch': PropTypes.func.isRequired,
+	'handleClickButtonRemove': PropTypes.func,
+	'onChangeIsPublic': PropTypes.func,
 	'patternPreviews': PropTypes.arrayOf(PropTypes.any).isRequired,
 	'patterns': PropTypes.arrayOf(PropTypes.any).isRequired,
 	'tags': PropTypes.arrayOf(PropTypes.any).isRequired,

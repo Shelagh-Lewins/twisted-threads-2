@@ -47,15 +47,9 @@ const ORIENTATION_INFO_TEXT =
   'The sloping line below each tablet shows you how to orient that tablet. The slope of the tablet when viewed from above should match the slope of the line.';
 const ORIENTATION_INFO_TITLE = 'Click to learn about tablet orientations';
 
-// row and tablet have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
-/* eslint-disable react/no-array-index-key */
-
-// the threading cell is only given button functionality when editing
-// but eslint doesn't pick this up
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
-/* eslint-disable jsx-a11y/no-static-element-interactions */
+// Chart cells and controls lack keyboard activation;
+// chart keyboard navigation is deferred because it needs a grid-level interaction model.
+/* eslint-disable jsx-a11y/click-events-have-key-events */
 
 class Threading extends PureComponent {
   constructor(props) {
@@ -154,7 +148,7 @@ class Threading extends PureComponent {
     }
 
     const displayNumber = (tabletOffset || 0) + tabletIndex + 1;
-    const response = confirm(`Do you want to delete tablet ${displayNumber}?`); // eslint-disable-line no-restricted-globals
+    const response = confirm(`Do you want to delete tablet ${displayNumber}?`);
 
     if (response === true) {
       onRemoveTablet({ tablet: tabletIndex });
@@ -278,7 +272,7 @@ class Threading extends PureComponent {
   }
 
   renderCell(rowIndex, selectedRow, tabletIndex) {
-    const { side, tabletOffset } = this.props;
+    const { tabletOffset } = this.props;
     const { isEditing } = this.state;
 
     // All cells use absolute combined tablet index so ThreadingChartCell reads

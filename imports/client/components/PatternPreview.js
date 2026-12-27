@@ -20,10 +20,8 @@ import { savePatternPreview } from '../modules/patternPreview';
 import '../constants/globals';
 import './PatternPreview.scss';
 
-// row and tablet have nothing to identify them except index
-// note row here indicates hole of the tablet
 // so disable the rule below
-/* eslint-disable react/no-array-index-key */
+
 
 class PatternPreview extends Component {
   constructor(props) {

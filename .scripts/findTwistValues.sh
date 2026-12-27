@@ -72,6 +72,6 @@ do
    echo "${IDS_ARRAY[$i]}"
    PATTERN_ID=${IDS_ARRAY[$i]}
    export PATTERN_ID
-   node $SCRIPTPATH/findTwistValues.js >> $LOGFILE 2>&1
+   meteor node "$SCRIPTPATH/findTwistValues.js" >> "$LOGFILE" 2>&1
 done
 

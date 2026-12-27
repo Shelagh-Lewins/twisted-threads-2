@@ -170,7 +170,7 @@ export const login =
     dispatch(clearErrors());
     dispatch(setIsLoading(true));
 
-    Meteor.loginWithPassword(user, password, (error, data) => {
+    Meteor.loginWithPassword(user, password, (error) => {
       dispatch(setIsLoading(false));
       if (error) {
         return dispatch(logErrors({ login: error.reason }));
@@ -524,7 +524,7 @@ export const getNumberOfPatternImages = (state) =>
 // so we save it in state when it changes (e.g. because user verified their email address)
 export const getUserRoles = (state) => state.auth.userRoles;
 
-export const getIsAuthenticated = (state) => Boolean(Meteor.userId());
+export const getIsAuthenticated = () => Boolean(Meteor.userId());
 
 export const getIsAdministrator = (state) => {
   const userRoles = getUserRoles(state);
@@ -545,7 +545,7 @@ export const getIsAdministrator = (state) => {
 export const getIsVerified = (state) =>
   getUserRoles(state).indexOf('verified') !== -1;
 
-export const getUserEmail = (state) => {
+export const getUserEmail = () => {
   const user = Meteor.user();
 
   if (!user) {

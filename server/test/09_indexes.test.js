@@ -1,5 +1,3 @@
-/* eslint-env mocha */
-
 import { assert } from 'chai';
 import {
   Patterns,
@@ -11,13 +9,6 @@ import {
   PatternPreviews,
   PatternImages,
 } from '../../imports/modules/collection';
-import {
-  defaultPatternData,
-  defaultSetData,
-  defaultColorBookData,
-  defaultPatternPreviewData,
-  defaultPatternImageData,
-} from './testData';
 import { createIndexIfEquivalentExists } from '../../imports/server/modules/searchPublications';
 
 if (Meteor.isServer) {

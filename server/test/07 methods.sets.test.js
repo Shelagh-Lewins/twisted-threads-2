@@ -1,6 +1,5 @@
 // Reuse shared helper
 import { createUserAndPattern } from './testHelpers';
-/* eslint-env mocha */
 // test for sets methods
 
 import { resetDatabase } from './00_setup';
@@ -30,9 +29,9 @@ chai.use(chaiAsPromised);
 const { assert, expect } = chai;
 
 if (Meteor.isServer) {
-  // eslint-disable-next-line func-names
+
   describe('test methods for sets', function () {
-    // eslint-disable-line func-names
+
     this.timeout(30000);
 
     beforeEach(async () => {

@@ -15,10 +15,12 @@ Meteor.methods({
   },
   'migrations.getPatternPreview': async function (_id) {
     // tell the client whether to run migrations
+    check(_id, String);
     return Patterns.findOneAsync({ _id }, { fields: { auto_preview: 1 } });
   },
   'migrations.deleteAutoPreview': async function (_id) {
     // tell the client whether to run migrations
+    check(_id, String);
     Patterns.updateAsync({ _id }, { $unset: { auto_preview: 1 } });
   },
 });

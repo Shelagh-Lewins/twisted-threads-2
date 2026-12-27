@@ -20,8 +20,6 @@ const VerifyEmailForm = (props) => {
 		dispatch,
 	} = props;
 	const handleSubmit = (values) => {
-		const { code } = values;
-
 		dispatch(verifyEmail(values.code));
 	};
 

@@ -273,7 +273,9 @@ Meteor.startup(async () => {
 });
 
 // publish matching patterns
-Meteor.publish('search.patterns', async function (searchTerm, limit = 20) {
+Meteor.publish(
+  'search.patterns',
+  async function searchPatterns(searchTerm, limit = 20) {
   check(searchTerm, String);
   check(limit, Number);
 
@@ -326,14 +328,15 @@ Meteor.publish('search.patterns', async function (searchTerm, limit = 20) {
     this.added('searchPatterns', pattern._id, {
       ...pattern,
       username: usernameMap[pattern.createdBy] || '',
-    });
+      },
+    );
   });
 
   this.ready();
 });
 
 // publish matching users
-Meteor.publish('search.users', async function (searchTerm, limit = 20) {
+Meteor.publish('search.users', async function searchUsers(searchTerm, limit = 20) {
   check(searchTerm, String);
   check(limit, Number);
 
@@ -368,7 +371,7 @@ Meteor.publish('search.users', async function (searchTerm, limit = 20) {
 });
 
 // publish matching sets
-Meteor.publish('search.sets', async function (searchTerm, limit = 20) {
+Meteor.publish('search.sets', async function searchSets(searchTerm, limit = 20) {
   check(searchTerm, String);
   check(limit, Number);
 

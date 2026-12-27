@@ -51,7 +51,7 @@ class Set extends Component {
       set: { _id, name },
     } = this.props;
 
-    const response = confirm(`Do you want to delete the set "${name}"?`); // eslint-disable-line no-restricted-globals
+    const response = confirm(`Do you want to delete the set "${name}"?`);
 
     if (response === true) {
       dispatch(removeSet(_id, history));

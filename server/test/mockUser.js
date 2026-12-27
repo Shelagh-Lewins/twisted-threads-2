@@ -31,7 +31,7 @@ export async function stubUser(params = {}) {
     await Meteor.users.removeAsync({});
   }
 
-  const userData = { ...defaultUserData, ...params };
+  const userData = { ...defaultUserData, ...userFields };
   const userId = await Meteor.users.insertAsync(userData);
   const currentUser = await Meteor.users.findOneAsync(userId);
 
@@ -54,7 +54,7 @@ export async function stubUser(params = {}) {
   Meteor.userId.returns(currentUser && currentUser._id);
 
   if (!currentUser || !currentUser._id) {
-    // eslint-disable-next-line no-console
+
     console.error(
       'stubUser() failed: currentUser or currentUser._id is undefined',
       { currentUser },
@@ -178,7 +178,7 @@ export async function stubOtherUser() {
   Meteor.userId.returns(currentUser && currentUser._id);
 
   if (!currentUser || !currentUser._id) {
-    // eslint-disable-next-line no-console
+
     console.error(
       'stubOtherUser() failed: currentUser or currentUser._id is undefined',
       { currentUser },

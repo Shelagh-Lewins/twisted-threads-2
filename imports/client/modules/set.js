@@ -25,7 +25,7 @@ export const addSet = ({ patternId, name }) => (dispatch) => {
 export const addPatternToSet = ({ patternId, setId }) => (dispatch) => {
 	dispatch(clearErrors());
 
-	Meteor.call('set.addPattern', { patternId, setId }, (error, result) => {
+	Meteor.call('set.addPattern', { patternId, setId }, (error) => {
 		if (error) {
 			return dispatch(logErrors({ 'add-to-set': error.reason }));
 		}
@@ -36,7 +36,7 @@ export const addPatternToSet = ({ patternId, setId }) => (dispatch) => {
 export const removePatternFromSet = ({ patternId, setId }) => (dispatch) => {
 	dispatch(clearErrors());
 
-	Meteor.call('set.removePattern', { patternId, setId }, (error, result) => {
+	Meteor.call('set.removePattern', { patternId, setId }, (error) => {
 		if (error) {
 			return dispatch(logErrors({ 'remove-from-set': error.reason }));
 		}

@@ -31,7 +31,7 @@ export function updateImageUploadProgress(imageUploadProgress) {
 
 // used for create new and edit. Simply overwrite the data
 export function uploadPatternImage({ dispatch, patternId, file }) {
-  // eslint-disable-line import/prefer-default-export
+
   return async () => {
     dispatch(clearErrors());
     dispatch(updateImageUploadProgress(0));
@@ -47,7 +47,7 @@ export function uploadPatternImage({ dispatch, patternId, file }) {
         },
       );
 
-      const { url, fields, key, downloadUrl } = presignedData;
+      const { url, fields, downloadUrl } = presignedData;
 
       // Show preview URL immediately
       dispatch(updateImageUploadPreview(downloadUrl));
@@ -82,7 +82,7 @@ export function uploadPatternImage({ dispatch, patternId, file }) {
           Meteor.call(
             'patternImages.add',
             { _id: patternId, downloadUrl },
-            (error, result) => {
+            (error) => {
               if (error) {
                 return dispatch(
                   logErrors({ 'add-pattern-image': error.reason }),
@@ -126,14 +126,14 @@ export function uploadPatternImage({ dispatch, patternId, file }) {
 }
 
 export function removePatternImage(_id) {
-  // eslint-disable-line import/prefer-default-export
+
   return () => {
     Meteor.call('patternImages.remove', { _id });
   };
 }
 
 export function editPatternImageCaption({ _id, fieldValue }) {
-  // eslint-disable-line import/prefer-default-export
+
   return () => {
     Meteor.call('patternImages.editCaption', { _id, fieldValue });
   };

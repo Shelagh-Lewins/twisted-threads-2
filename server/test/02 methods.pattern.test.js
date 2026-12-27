@@ -1,4 +1,3 @@
-/* eslint-env mocha */
 // general tests for pattern methods
 
 import { resetDatabase, ensureAllRolesExist } from './00_setup';
@@ -256,7 +255,7 @@ if (Meteor.isServer) {
         const userB = await stubUser();
 
         // As userA, create a private pattern
-        const privatePatternId = await createUserAndPattern(
+        await createUserAndPattern(
           userA._id,
           ['registered', 'verified'],
           { name: 'Private Pattern' },

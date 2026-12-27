@@ -27,7 +27,11 @@ import {
   SearchSets,
   SearchUsers,
 } from '../../modules/searchCollections';
-import { iconColors, SEARCH_MORE } from '../../modules/parameters';
+import {
+  iconColors,
+  NUMBER_OF_THUMBNAILS_IN_SET,
+  SEARCH_MORE,
+} from '../../modules/parameters';
 import SetPreview from './SetPreview';
 
 import getPatternPreviewAddress from '../modules/getPatternPreviewAddress';
@@ -36,8 +40,32 @@ import { PatternPreviews } from '../../modules/collection';
 import getUserpicStyle from '../modules/getUserpicStyle';
 import secondaryPatternSubscriptions from '../modules/secondaryPatternSubscriptions';
 import './Userpic.scss';
-import { NUMBER_OF_THUMBNAILS_IN_SET } from '../../modules/parameters';
 import classNames from 'classnames';
+
+function GroupHeading({ group }) {
+  let text;
+  switch (group) {
+    case 'pattern':
+      text = 'Patterns';
+      break;
+    case 'user':
+      text = 'Users';
+      break;
+    case 'set':
+      text = 'Sets';
+      break;
+    case 'noSearchResults':
+      text = 'Results';
+      break;
+    default:
+      text = '';
+  }
+  return <span className='group-header'>{text}</span>;
+}
+
+GroupHeading.propTypes = {
+  group: PropTypes.string.isRequired,
+};
 
 class Search extends PureComponent {
   constructor(props) {
@@ -233,28 +261,6 @@ class Search extends PureComponent {
     const { open } = this.state;
 
     const patternPreviews = this.props.patternPreviews || [];
-
-    const GroupHeading = ({ group }) => {
-      let text;
-      switch (group) {
-        case 'pattern':
-          text = 'Patterns';
-          break;
-        case 'user':
-          text = 'Users';
-          break;
-        case 'set':
-          text = 'Sets';
-          break;
-        case 'noSearchResults':
-          text = 'Results';
-          break;
-        default:
-          text = '';
-          break;
-      }
-      return <span className='group-header'>{text}</span>;
-    };
 
     const ListItem = ({ item }) => {
       const { _id, name, numberOfTablets, patterns, username, type } = item;
@@ -512,6 +518,7 @@ Search.propTypes = {
   hasSearchTerm: PropTypes.bool.isRequired,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   isSearching: PropTypes.bool.isRequired,
+  patternPreviews: PropTypes.arrayOf(PropTypes.any).isRequired,
   searchResults: PropTypes.arrayOf(PropTypes.any).isRequired,
   searchTerm: PropTypes.string.isRequired,
 };

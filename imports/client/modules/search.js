@@ -1,5 +1,5 @@
 // Partial store for search
-import { clearErrors, logErrors } from './errors';
+import { clearErrors } from './errors';
 // import { createSelector } from 'reselect';
 import { SEARCH_LIMIT, SEARCH_MORE } from '../../modules/parameters';
 import * as updeepModule from 'updeep';

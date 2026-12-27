@@ -58,11 +58,10 @@ ThreadingChartCell.propTypes = {
   orientation: PropTypes.string,
   holes: PropTypes.number.isRequired,
   palette: PropTypes.arrayOf(PropTypes.any).isRequired,
-  rowIndex: PropTypes.number.isRequired, // eslint-disable-line react/no-unused-prop-types
-  selectedRow: PropTypes.number, // eslint-disable-line react/no-unused-prop-types
+  rowIndex: PropTypes.number.isRequired,
+  selectedRow: PropTypes.number,
   tabletIndex: PropTypes.number.isRequired,
   threadingForHole: PropTypes.number.isRequired,
-  // 'threadingForTablet': PropTypes.arrayOf(PropTypes.any).isRequired,
 };
 
 function mapStateToProps(state, ownProps) {
