@@ -52,7 +52,7 @@ class Home extends Component {
 
   componentDidMount() {
     document.body.classList.add(bodyClass);
-
+    window.addEventListener('resize', this.trackWindowSize);
     this.trackWindowSize();
   }
 
@@ -66,9 +66,6 @@ class Home extends Component {
     const containerElm = this.containerRef.current;
 
     if (containerElm) {
-      // avoid error in maintenance mode
-      window.addEventListener('resize', containerElm);
-
       // find the containing element's applied styles
       const compStyles = window.getComputedStyle(containerElm);
 

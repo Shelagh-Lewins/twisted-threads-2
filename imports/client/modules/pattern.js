@@ -45,6 +45,11 @@ import patternAsText from './patternAsText';
 import newPatternFromFile from './newPatternFromFile';
 import getDoubleFacedOrientation from '../../modules/getDoubleFacedOrientation';
 import { insertBorderRows, removeBorderRows } from '../../modules/borderRows';
+import {
+  getPatternChartSource,
+  hasPatternChartChanged,
+} from '../../modules/patternChartSource';
+import { hasPatternDetail } from '../../modules/patternRouteData';
 import filenamify from 'filenamify';
 import * as updeepModule from 'updeep';
 const {
@@ -64,7 +69,6 @@ const updeep = updeepModule.default || updeepModule;
 // and export them so other reducers can use them
 export const SET_PATTERN_COUNT = 'SET_PATTERN_COUNT';
 export const SET_PATTERN_COUNT_REQUEST_ID = 'SET_PATTERN_COUNT_REQUEST_ID';
-export const SET_ISLOADING = 'SET_ISLOADING';
 export const SET_PATTERN_ID = 'SET_PATTERN_ID';
 const SET_PATTERN_EDIT_BLOCKED = 'SET_PATTERN_EDIT_BLOCKED';
 export const SET_WEAVING_INSTRUCTIONS = 'SET_WEAVING_INSTRUCTIONS';
@@ -168,14 +172,6 @@ export function setPatternCount(patternCount, requestId, queryKey) {
   };
 }
 
-// waiting for data subscription to be ready
-export function setIsLoading(isLoading) {
-  return {
-    type: SET_ISLOADING,
-    payload: isLoading,
-  };
-}
-
 export function setIsEditingWeaving(isEditingWeaving) {
   return {
     type: SET_IS_EDITING_WEAVING,
@@ -258,6 +254,7 @@ export function setPatternData({
   return {
     type: SET_PATTERN_DATA,
     payload: {
+      chartSource: getPatternChartSource(patternObj),
       patternId: patternObj._id,
       createdBy,
       holes,
@@ -350,8 +347,6 @@ export const savePatternData = (patternObj) => (dispatch) => {
 
 // ///////////////////////////
 // Provide information to the UI
-export const getIsLoading = (state) => state.pattern.isLoading;
-
 export const getPatternId = (state) => state.pattern._id;
 
 export const getPatternType = (state) => state.pattern.patternType;
@@ -868,10 +863,9 @@ function callPatternEdit(dispatch, getState, args, errorLabel) {
           // DDP invokes this callback after the corresponding data is visible in Minimongo.
           const savedPattern = Patterns.findOne(_id);
           if (
-            savedPattern?.patternDesign &&
+            hasPatternDetail(savedPattern) &&
             (pending.reload ||
-              getPatternLayoutRevision(savedPattern) !==
-                getPatternLayoutRevision(state.pattern))
+              hasPatternChartChanged(savedPattern, state.pattern.chartSource))
           ) {
             dispatch(savePatternData(savedPattern));
           }
@@ -2319,7 +2313,6 @@ const initialPatternState = {
   holes: 0,
   isEditingThreading: false,
   isEditingWeaving: false,
-  isLoading: true,
   palette: [],
   patternCount: 0,
   patternCountRequestId: 0,
@@ -2373,10 +2366,6 @@ export default function pattern(state = initialPatternState, action) {
       };
     }
 
-    case SET_ISLOADING: {
-      return updeep({ isLoading: action.payload }, state);
-    }
-
     case SET_PATTERN_ID: {
       return updeep({ _id: action.payload }, state);
     }
@@ -2409,6 +2398,7 @@ export default function pattern(state = initialPatternState, action) {
 
     case SET_PATTERN_DATA: {
       const {
+        chartSource,
         patternId,
         createdBy,
         holes,
@@ -2436,6 +2426,7 @@ export default function pattern(state = initialPatternState, action) {
         state.dismissedPaletteRepairs === JSON.stringify(paletteRepairs);
 
       const update = {
+        chartSource: updeep.constant(chartSource),
         loadedPatternId: patternId,
         createdBy,
         holes,

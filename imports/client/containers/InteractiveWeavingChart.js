@@ -2,12 +2,11 @@
 
 import React, { PureComponent } from 'react';
 import { connect } from 'react-redux';
-import { Link } from 'react-router';
+import { Link, useParams } from 'react-router';
 import PropTypes from 'prop-types';
 import { withRouter } from '../modules/routerCompat';
 import PageWrapper from '../components/PageWrapper';
 import {
-  getIsLoading,
   getCombinedNumberOfTablets,
   getNumberOfRowsForChart,
   getNumberOfTablets,
@@ -16,6 +15,7 @@ import { addRecentPattern } from '../modules/auth';
 import AppContext from '../modules/appContext';
 import { getLocalStorageItem } from '../modules/localStorage';
 import Loading from '../components/Loading';
+import PatternLoadError from '../components/PatternLoadError';
 import WeavingChart from '../components/WeavingChart';
 import Threading from '../components/Threading';
 import Notation from '../components/Notation';
@@ -30,7 +30,6 @@ class InteractiveWeavingChart extends PureComponent {
     super(props);
 
     this.state = {
-      gotUser: false, // 0 at top, increasing down
       selectedRowHasBeenSet: false, // ensure we only load selectedRow from database once
     };
 
@@ -54,85 +53,56 @@ class InteractiveWeavingChart extends PureComponent {
     document.body.classList.add(bodyClass);
     document.addEventListener('keyup', this.handleKeyUp);
 
-    // give the chart time to render
-    setTimeout(() => {
-      this.scrollRowIntoView();
-    }, 1000);
+    this.initializeSelectedRow();
   }
 
   componentDidUpdate() {
-    const { dispatch, numberOfRows } = this.props;
-    const { gotUser, selectedRowHasBeenSet } = this.state;
-    const { patternId } = this.context;
+    this.initializeSelectedRow();
+  }
 
-    // wait for user details to load
-    if (!gotUser && (Meteor.user() || Meteor.user() === null)) {
-      // when user is not logged in, Meteor.user() is null after subscription has loaded
-      this.setState({
-        gotUser: true,
-      });
+  initializeSelectedRow() {
+    const { dispatch, numberOfRows } = this.props;
+    const { selectedRowHasBeenSet } = this.state;
+    const { pattern } = this.context;
+    const user = Meteor.user();
+
+    if (
+      !pattern ||
+      numberOfRows <= 0 ||
+      selectedRowHasBeenSet ||
+      user === undefined
+    ) {
+      return;
     }
 
-    // wait for pattern details to be entered in context
-    // and set selectedRow if it has not been provided from profile.recentPatterns
-    if (numberOfRows > 0 && gotUser && !selectedRowHasBeenSet) {
-      let selectedRow = numberOfRows - 1; // row 1 as default
+    const { _id: patternId } = pattern;
+    const recentPatterns = user
+      ? user.profile?.recentPatterns
+      : JSON.parse(getLocalStorageItem('recentPatterns') || 'null');
+    const recentPattern = Array.isArray(recentPatterns)
+      ? recentPatterns.find((entry) => entry.patternId === patternId)
+      : undefined;
+    const savedRow = Number(recentPattern?.currentWeavingRow);
+    const currentRow =
+      Number.isInteger(savedRow) && savedRow > 0 && savedRow <= numberOfRows
+        ? savedRow
+        : 1;
 
-      let recentPatternsList;
-
-      if (Meteor.user()) {
-        // user is logged in
-        recentPatternsList = Meteor.user().profile.recentPatterns;
-      } else {
-        const valueFromLocalStorage = JSON.parse(
-          getLocalStorageItem('recentPatterns'),
-        );
-
-        if (
-          valueFromLocalStorage !== null &&
-          typeof valueFromLocalStorage === 'object'
-        ) {
-          recentPatternsList = valueFromLocalStorage;
-        }
-      }
-
-      // currentWeavingRow is stored in recentPatterns as 'natural' row number, 1 +
-      // selectedRow starts with 0 at the last row, because that's how the HTML rows are constructed
-
-      if (recentPatternsList) {
-        const thisRecentPattern = recentPatternsList.find(
-          (recentPattern) => recentPattern.patternId === patternId,
-        );
-
-        if (thisRecentPattern) {
-          const { currentWeavingRow } = thisRecentPattern;
-
-          if (
-            typeof currentWeavingRow !== 'undefined' &&
-            !isNaN(currentWeavingRow) &&
-            currentWeavingRow > 0 &&
-            currentWeavingRow <= numberOfRows
-          ) {
-            selectedRow = numberOfRows - currentWeavingRow;
-          }
-        }
-
-        dispatch(
-          addRecentPattern({
-            currentWeavingRow: this.getCurrentWeavingRow(selectedRow),
-            patternId,
-          }),
-        );
-      }
-
-      this.setState({
-        selectedRow,
+    this.setState(
+      {
+        selectedRow: numberOfRows - currentRow,
         selectedRowHasBeenSet: true,
-      });
+      },
+      this.scrollRowIntoView,
+    );
+
+    if (Array.isArray(recentPatterns)) {
+      dispatch(addRecentPattern({ currentWeavingRow: currentRow, patternId }));
     }
   }
 
   componentWillUnmount() {
+    clearTimeout(this.scrollTimeout);
     document.body.classList.remove(bodyClass);
     document.removeEventListener('keyup', this.handleKeyUp);
   }
@@ -164,16 +134,18 @@ class InteractiveWeavingChart extends PureComponent {
 
   handleKeyUp(event) {
     const { history } = this.props;
-    const {
-      pattern: { _id },
-    } = this.context;
+    const { pattern, patternId } = this.context;
+    const { selectedRow } = this.state;
+
+    if (event.keyCode === 27 && patternId) {
+      history.push(`/pattern/${patternId}`);
+      return;
+    }
+
+    if (!pattern || selectedRow === undefined) return;
 
     // use up / down arrow to change weaving row
     switch (event.keyCode) {
-      case 27:
-        history.push(`/pattern/${_id}`);
-        break;
-
       case 38: // up arrow
         this.handleClickUp();
         break;
@@ -188,8 +160,9 @@ class InteractiveWeavingChart extends PureComponent {
   }
 
   scrollRowIntoView() {
-    // give the DOM time to render
-    setTimeout(() => {
+    // Give the selected row time to render before scrolling.
+    clearTimeout(this.scrollTimeout);
+    this.scrollTimeout = setTimeout(() => {
       const node = this.chartRef.current?.querySelector('li.row.selected');
 
       if (node) {
@@ -250,14 +223,15 @@ class InteractiveWeavingChart extends PureComponent {
       errors,
       numberOfRows,
       combinedNumberOfTablets,
-      isLoading,
     } = this.props;
     const { selectedRow } = this.state;
-    const { pattern } = this.context;
+    const { hasPatternLoadError, isPatternLoading, pattern } = this.context;
 
     let content = <Loading />;
 
-    if (!isLoading) {
+    if (hasPatternLoadError) {
+      content = <PatternLoadError />;
+    } else if (!isPatternLoading) {
       if (pattern) {
         const { _id, holes, name, patternType } = pattern;
 
@@ -273,7 +247,6 @@ class InteractiveWeavingChart extends PureComponent {
             <>
               <h1>{name}</h1>
               {links}
-              {/* if navigating from the home page, the pattern summary is in MiniMongo before Tracker sets isLoading to true. This doesn't include the detail fields so we need to prevent errors. */}
               {pattern.patternDesign && (
                 <>
                   <ShowVerticalGuides />
@@ -359,7 +332,6 @@ InteractiveWeavingChart.propTypes = {
   dispatch: PropTypes.func.isRequired,
   errors: PropTypes.objectOf(PropTypes.any).isRequired,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
-  isLoading: PropTypes.bool.isRequired,
   numberOfRows: PropTypes.number.isRequired,
   numberOfTablets: PropTypes.number.isRequired,
 };
@@ -369,10 +341,16 @@ function mapStateToProps(state) {
     combinedNumberOfTablets: getCombinedNumberOfTablets(state),
     createdBy: state.pattern.createdBy,
     errors: state.errors,
-    isLoading: getIsLoading(state),
     numberOfRows: getNumberOfRowsForChart(state),
     numberOfTablets: getNumberOfTablets(state),
   };
 }
 
-export default withRouter(connect(mapStateToProps)(InteractiveWeavingChart));
+const ConnectedInteractiveWeavingChart = withRouter(
+  connect(mapStateToProps)(InteractiveWeavingChart),
+);
+
+export default function InteractiveWeavingRoute() {
+  const { id } = useParams();
+  return <ConnectedInteractiveWeavingChart key={id} />;
+}

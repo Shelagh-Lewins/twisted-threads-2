@@ -118,7 +118,6 @@ class Navbar extends Component {
       dispatch,
       history,
       isAuthenticated,
-      isLoading,
       isSearching,
       maintenanceMode,
       searchTerm,
@@ -153,7 +152,7 @@ class Navbar extends Component {
       isOwner = pattern.createdBy === Meteor.user()._id;
     }
 
-    const showPatternMenu = !isLoading && patternId && pattern;
+    const showPatternMenu = patternId && pattern;
 
     let uploadMenu;
     let patternMenu;
@@ -352,7 +351,6 @@ Navbar.propTypes = {
   dispatch: PropTypes.func.isRequired,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   isAuthenticated: PropTypes.bool.isRequired,
-  isLoading: PropTypes.bool.isRequired,
   isSearching: PropTypes.bool.isRequired,
   maintenanceMode: PropTypes.bool,
   searchTerm: PropTypes.string.isRequired,
@@ -362,7 +360,6 @@ Navbar.propTypes = {
 const mapStateToProps = (state) => ({
   canCreatePattern: getCanCreatePattern(state),
   isAuthenticated: getIsAuthenticated(state),
-  isLoading: state.pattern.isLoading,
   isSearching: state.search.isSearching,
   maintenanceMode: getMaintenanceMode(state),
   searchTerm: state.search.searchTerm,

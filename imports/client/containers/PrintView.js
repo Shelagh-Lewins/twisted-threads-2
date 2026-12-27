@@ -9,7 +9,6 @@ import PageWrapper from '../components/PageWrapper';
 import {
   getCombinedNumberOfTablets,
   getHoles,
-  getIsLoading,
   getNumberOfRowsForChart,
   getNumberOfTablets,
   getPalette,
@@ -19,6 +18,7 @@ import {
 import AppContext from '../modules/appContext';
 import { getNumberOfRepeats } from '../modules/weavingUtils';
 import Loading from '../components/Loading';
+import PatternLoadError from '../components/PatternLoadError';
 import PatternPreview from '../components/PatternPreview';
 import WeavingChart from '../components/WeavingChart';
 import WeavingInstructionsAllTogetherPrint from '../components/WeavingInstructionsAllTogetherPrint';
@@ -65,13 +65,11 @@ class PrintView extends PureComponent {
 
   handleKeyUp(event) {
     const { history } = this.props;
-    const {
-      pattern: { _id },
-    } = this.context;
+    const { patternId } = this.context;
 
-    if (event.keyCode === 27) {
+    if (event.keyCode === 27 && patternId) {
       // Esc key
-      history.push(`/pattern/${_id}`);
+      history.push(`/pattern/${patternId}`);
     }
   }
 
@@ -80,7 +78,6 @@ class PrintView extends PureComponent {
       dispatch,
       errors,
       holes,
-      isLoading,
       numberOfRows,
       numberOfTablets,
       combinedNumberOfTablets,
@@ -91,11 +88,14 @@ class PrintView extends PureComponent {
     } = this.props;
     const { showPrintHint } = this.state;
 
-    const { createdByUser, pattern } = this.context;
+    const { createdByUser, hasPatternLoadError, isPatternLoading, pattern } =
+      this.context;
 
     let content = <Loading />;
 
-    if (!isLoading) {
+    if (hasPatternLoadError) {
+      content = <PatternLoadError />;
+    } else if (!isPatternLoading) {
       if (pattern) {
         const {
           createdBy,
@@ -197,7 +197,6 @@ class PrintView extends PureComponent {
             {showPrintHint && printHint}
             <h1>{name}</h1>
             {info}
-            {/* if navigating from the home page, the pattern summary is in MiniMongo before Tracker sets isLoading to true. This doesn't include the detail fields so we need to prevent errors. */}
             {pattern.patternDesign && pattern.previewOrientation && (
               <>
                 {weavingInstructions}
@@ -276,7 +275,6 @@ PrintView.propTypes = {
   errors: PropTypes.objectOf(PropTypes.any).isRequired,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   holes: PropTypes.number.isRequired,
-  isLoading: PropTypes.bool.isRequired,
   numberOfRows: PropTypes.number.isRequired,
   numberOfTablets: PropTypes.number.isRequired,
   palette: PropTypes.arrayOf(PropTypes.any).isRequired,
@@ -304,7 +302,6 @@ function mapStateToProps(state) {
     createdBy: state.pattern.createdBy,
     errors: state.errors,
     holes: getHoles(state),
-    isLoading: getIsLoading(state),
     numberOfRows: getNumberOfRowsForChart(state),
     numberOfTablets: getNumberOfTablets(state),
     palette: getPalette(state),

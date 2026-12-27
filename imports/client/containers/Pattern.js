@@ -20,7 +20,6 @@ import {
   getHoleHandedness,
   getHoles,
   getIsEditing,
-  getIsLoading,
   isPatternEditBlocked,
   getLeftBorder,
   getNumberOfRows,
@@ -45,6 +44,7 @@ import { getNumberOfRepeats } from '../modules/weavingUtils';
 import ErrorBoundary from '../components/ErrorBoundary';
 import PageWrapper from '../components/PageWrapper';
 import Loading from '../components/Loading';
+import PatternLoadError from '../components/PatternLoadError';
 import WeavingDesignIndividual from '../components/WeavingDesignIndividual';
 import WeavingDesignAllTogether from '../components/WeavingDesignAllTogether';
 import WeavingDesignBrokenTwill from '../components/WeavingDesignBrokenTwill';
@@ -172,11 +172,12 @@ class Pattern extends PureComponent {
     }
 
     // wait for user details to load
-    if (!gotUser && !isLoadingUser && patternId) {
+    if (!gotUser && !isLoadingUser && pattern) {
       dispatch(addRecentPattern({ patternId }));
 
       this.setState({
         gotUser: true,
+        recentPatternId: patternId,
       });
     }
 
@@ -194,7 +195,7 @@ class Pattern extends PureComponent {
       const { selectedPatternImage } = this.state;
       const { patternImages } = this.context;
 
-      const patternImage = patternImages.find(
+      const patternImage = patternImages?.find(
         (image) => image._id === selectedPatternImage,
       );
 
@@ -970,7 +971,6 @@ class Pattern extends PureComponent {
               isEditing && !updatePreviewWhileEditing ? 'is-editing' : ''
             } ${previewClassName}`}
           >
-            {/* if navigating from the home page, the pattern summary is in MiniMongo before Tracker sets isLoading to true. This doesn't include the detail fields so we need to prevent errors. */}
             {previewOrientation && (
               <TwistCalculationHints
                 canEdit={canEdit}
@@ -1138,17 +1138,25 @@ class Pattern extends PureComponent {
   }
 
   render() {
-    const { dispatch, errors, isLoading, isSavingEdit, paletteRepairs, tab } =
-      this.props;
+    const { dispatch, errors, isSavingEdit, paletteRepairs, tab } = this.props;
 
     const { showCopyIDSuccess, showCopyUrlSuccess, showSavingStatus } =
       this.state;
 
-    const { colorBooks, createdByUser, patternImages, pattern } = this.context;
+    const {
+      colorBooks,
+      createdByUser,
+      hasPatternLoadError,
+      isPatternLoading,
+      patternImages,
+      pattern,
+    } = this.context;
 
     let content = <Loading />;
 
-    if (!isLoading) {
+    if (hasPatternLoadError) {
+      content = <PatternLoadError />;
+    } else if (!isPatternLoading) {
       if (pattern) {
         const { _id } = pattern;
 
@@ -1283,7 +1291,6 @@ Pattern.propTypes = {
   isEditingRightBorderThreading: PropTypes.bool,
   isEditingThreading: PropTypes.bool.isRequired,
   isEditingWeaving: PropTypes.bool.isRequired,
-  isLoading: PropTypes.bool.isRequired,
   isSavingEdit: PropTypes.bool.isRequired,
   leftBorderNumberOfTablets: PropTypes.number,
   numberOfRows: PropTypes.number.isRequired,
@@ -1329,7 +1336,6 @@ function mapStateToProps(state, ownProps) {
     isEditing: getIsEditing(state),
     isEditingLeftBorderThreading: getIsEditingLeftBorderThreading(state),
     isEditingRightBorderThreading: getIsEditingRightBorderThreading(state),
-    isLoading: getIsLoading(state),
     isSavingEdit: isPatternEditBlocked(state),
     isEditingThreading,
     isEditingWeaving,

@@ -87,7 +87,7 @@ class Weft extends PureComponent {
       pattern: { palette, weftColor },
     } = this.props;
 
-    if (!weftColor) {
+    if (typeof weftColor !== 'number') {
       return null;
     }
 

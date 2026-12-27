@@ -1,4 +1,8 @@
 const getListPreviewDimensions = (width) => {
+  if (!Number.isFinite(width) || width <= 0) {
+    return { divWidth: undefined, numberToShow: 1 };
+  }
+
   const styles = getComputedStyle(document.documentElement);
   const summaryWidth = parseInt(
     styles.getPropertyValue('--pattern-summary-preview-width'),
@@ -14,8 +18,19 @@ const getListPreviewDimensions = (width) => {
   );
   const widthPerSummary = summaryWidth + summaryMarginRight;
   const paddingX = 2 * listPreviewPadding;
-  const numberToShow = Math.floor((width - paddingX) / widthPerSummary);
-  const divWidth = numberToShow * widthPerSummary + paddingX;
+  if (
+    !Number.isFinite(widthPerSummary) ||
+    widthPerSummary <= 0 ||
+    !Number.isFinite(paddingX)
+  ) {
+    return { divWidth: width, numberToShow: 1 };
+  }
+
+  const numberToShow = Math.max(
+    1,
+    Math.floor((width - paddingX) / widthPerSummary),
+  );
+  const divWidth = Math.min(width, numberToShow * widthPerSummary + paddingX);
 
   return { divWidth, numberToShow };
 };
