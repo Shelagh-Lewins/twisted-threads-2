@@ -52,7 +52,6 @@ import {
 } from '../modules/auth';
 import {
   clearPatternData,
-  getIsLoading,
   getPatternId,
   hasPendingPatternEdits,
   setIsLoading,
@@ -128,7 +127,7 @@ const DefaultContainer = () => (
 function App() {
   return (
     <Provider store={store}>
-      <Router>
+      <Router useTransitions={false}>
         <DatabaseProvider>
           <Routes>
             <Route
@@ -259,7 +258,6 @@ export const withDatabase = withTracker((props) => {
 
   // provide information about the user
   const state = store.getState();
-  const isLoading = getIsLoading(state);
 
   // check for login, logout, change of email verifiction status. Update record of user in state.auth if there is a change.
   const MeteorUserId = Meteor.user() ? Meteor.user()._id : undefined; // Meteor.userId() can load before Meteor.user(), causing a double update
@@ -416,25 +414,29 @@ export const withDatabase = withTracker((props) => {
           // but not the full details, causing an error
           // only dispatch the action if there will be a change
           // which can be because of switching to a different pattern
-          if (isLoading && handle.ready()) {
-            if (!state.pattern.patternDataReady) {
+          if (handle.ready()) {
+            const currentPatternState = store.getState().pattern;
+            const patternDataIsCurrent =
+              currentPatternState.patternDataReady &&
+              currentPatternState.loadedPatternId === patternIdParam;
+
+            // Other pages also update isLoading, so use the chart data's identity.
+            if (!patternDataIsCurrent) {
               // once the data are loaded, build the charts
               dispatch(savePatternData(pattern));
               clearAllEditModes(dispatch);
+            } else if (
+              !hasPendingPatternEdits(patternIdParam) &&
+              getPatternLayoutRevision(pattern) !==
+                getPatternLayoutRevision(currentPatternState)
+            ) {
+              dispatch(savePatternData(pattern));
             }
 
             // everything is ready to render
             dispatch(setIsLoading(false));
-          } else if (!isLoading && !handle.ready()) {
+          } else {
             dispatch(setIsLoading(true));
-          } else if (
-            state.pattern.patternDataReady &&
-            handle.ready() &&
-            !hasPendingPatternEdits(patternIdParam) &&
-            getPatternLayoutRevision(pattern) !==
-              getPatternLayoutRevision(state.pattern)
-          ) {
-            dispatch(savePatternData(pattern));
           }
         } else if (handle.ready()) {
           // pattern doesn't exist or isn't visible to user
