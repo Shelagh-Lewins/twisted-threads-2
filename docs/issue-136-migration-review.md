@@ -93,6 +93,22 @@ shows the unavailable state. [Subscription and retry](../imports/client/modules/
   while signed in, and narrow layouts. These cover the places where the
   Router, loading, and Bootstrap changes overlap.
 
+## Dependency follow-up
+
+- Keep the tested lockfile for this merge. The available Rspack and SWC
+  updates fit the current version ranges. Review them together in a separate
+  toolchain update and rerun lint, the production build, and the chart smoke
+  test. Treat the React Router 8, ESLint 10, and Babel runtime 8 upgrades as
+  separate major-version changes. [npm outdated documentation](https://docs.npmjs.com/cli/outdated/)
+- On 28 December 2026, `meteor npm audit --omit=dev` reported four moderate
+  findings in the `js-beautify` dependency chain and zero high or critical
+  findings. npm suggested downgrading from 2.x to 1.15.4, which uses different
+  versions of `editorconfig` and `glob`. An isolated lockfile with 1.15.4
+  still reported the same four moderate findings. Keep `js-beautify` on 2.x
+  for this migration and track the advisories separately. Verify that pattern
+  exports can still be reimported before adopting a future formatter change.
+  [Pattern export code](../imports/client/modules/patternAsText.js)
+
 ## Verification
 
 - The branch's browser checks and tests passed as reported by the maintainer.
