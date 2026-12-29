@@ -1,11 +1,26 @@
 @use '../constants/variables' as *;
 
+.flash-message-container {
+	position: fixed;
+	top: 1rem;
+	left: 0;
+	right: 0;
+	z-index: 1050;
+	display: flex;
+	justify-content: center;
+	padding: 0 1rem;
+	pointer-events: none;
+}
+
 .flash-message {
 	background: $color-flash-background;
 	border-radius: 8px;
 	padding: 8px;
 	position: relative;
 	z-index: 20;
+	width: 100%;
+	max-width: 1320px;
+	pointer-events: auto;
 
 	&.error {
 		border: 1px solid $color-invalid;

@@ -6,7 +6,6 @@
 // for other notifications, pass in message, type e.g. 'success', onClick e.g. dismiss notification condition
 
 import React, { Component } from 'react';
-import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 
@@ -83,17 +82,13 @@ class PageWrapper extends Component {
 				<>
 					<ConnectionStatus />
 					{showFlashMessage && (
-						<Container>
-							<Row>
-								<Col lg={12}>
-									<FlashMessage
-										message={messageText}
-										type={messageType}
-										onClick={messageOnClick}
-									/>
-								</Col>
-							</Row>
-						</Container>
+						<div className='flash-message-container'>
+							<FlashMessage
+								message={messageText}
+								type={messageType}
+								onClick={messageOnClick}
+							/>
+						</div>
 					)}
 					<MaintenanceMode />
 				</>
@@ -103,17 +98,13 @@ class PageWrapper extends Component {
 			<>
 				<ConnectionStatus />
 				{showFlashMessage && (
-					<Container>
-						<Row>
-							<Col lg={12}>
-								<FlashMessage
-									message={messageText}
-									type={messageType}
-									onClick={messageOnClick}
-								/>
-							</Col>
-						</Row>
-					</Container>
+					<div className='flash-message-container'>
+						<FlashMessage
+							message={messageText}
+							type={messageType}
+							onClick={messageOnClick}
+						/>
+					</div>
 				)}
 				{children}
 			</>

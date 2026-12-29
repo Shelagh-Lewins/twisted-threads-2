@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="64"
+   height="64"
+   viewBox="0 0 64 64"
+   version="1.1"
+   id="svg169"
+   sodipodi:docname="tablet_white_hexagon.svg"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs173" />
+  <sodipodi:namedview
+     id="namedview171"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="true"
+     inkscape:deskcolor="#d1d1d1"
+     showgrid="false"
+     borderlayer="false"
+     inkscape:zoom="5.2149125"
+     inkscape:cx="36.433977"
+     inkscape:cy="34.995793"
+     inkscape:window-width="1044"
+     inkscape:window-height="857"
+     inkscape:window-x="808"
+     inkscape:window-y="409"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="svg169" />
+  <path
+     fill="#fff"
+     fill-rule="evenodd"
+     d="M32 0 59.7128 16v32L32 64 4.2872 48V16L32 0zm0 3.6a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 1 0 0-11.8zm19.0525 11.5a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 1 0 0-11.8zm0 22a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 1 0 0-11.8zm-19.0525 11.5a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 1 0 0-11.8zm-19.0525-11.5a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 1 0 0-11.8zm0-22a5.9 5.9 0 1 0 0 11.8 5.9 5.9 0 1 0 0-11.8z"
+     id="path167" />
+</svg>

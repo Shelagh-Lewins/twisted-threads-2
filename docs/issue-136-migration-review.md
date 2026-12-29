@@ -173,11 +173,11 @@ releases.
 
 ### Deploy a patch on the current Node runtime
 
-Production already runs the 4.0.0 bundle on Node 26.15.1. The audit patch
-uses the same Node version and stylesheet URL pattern. Once the Eagle
-checks below pass and the changes are merged, run
-`./hippogriff2025_deploy.sh` from the tested `master` commit. This patch
-requires no Node or Nginx change.
+Production runs Node 26.15.1. For a patch that keeps the same Node
+version and stylesheet URL pattern, verify the merged candidate on Eagle,
+then run `./hippogriff2025_deploy.sh` from the same `master` commit.
+The 4.0.1 audit patch deployed through this process without a Node or
+Nginx change. See the [deployment result](#packaged-server-audit-patch).
 
 The same-runtime rollback was tested on Eagle during the 4.0.0 release.
 The rollback script verifies the restored app process and HTML response.
@@ -326,6 +326,16 @@ stylesheet. The maintainer confirmed that image upload and preview
 generation passed on this Eagle build. The earlier 4.0.0 same-runtime
 rollback test still applies because the patch leaves the release switch
 and rollback logic unchanged.
+
+On 29 December 2026, 4.0.1 deployed successfully to Hippogriff from
+`master` at `41f2b4b`. The first attempt rolled back because deployment
+verification used the former hostname, `twistedthreadstest.org`, which
+failed TLS certificate validation. The retry succeeded after the local
+deployment `.env` was updated to `SITE_URL=https://twistedthreads.org`.
+The production install reported zero vulnerabilities for the packaged
+server, and the maintainer confirmed that the app loaded and looked
+correct. The four moderate app-lockfile findings in the `js-beautify`
+chain remain separate follow-up work.
 
 ## Post-release follow-up
 

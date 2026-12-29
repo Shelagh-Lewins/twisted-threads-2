@@ -11,8 +11,11 @@ import AddToSet from './AddToSet';
 
 import { iconColors } from '../../modules/parameters';
 import getPatternPreviewAddress from '../modules/getPatternPreviewAddress';
+import { tabletIconByHoleCount } from '../modules/tabletImagePaths';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+
+const defaultTabletIcon = tabletIconByHoleCount[4];
 
 function PatternSummary(props) {
   const {
@@ -21,6 +24,7 @@ function PatternSummary(props) {
       _id,
       createdBy,
       description,
+      holes,
       name,
       numberOfTablets,
       isPublic,
@@ -31,6 +35,8 @@ function PatternSummary(props) {
     tagTexts,
     user,
   } = props;
+
+  const tabletIcon = tabletIconByHoleCount[holes] ?? defaultTabletIcon;
 
   const [patternPreviewAddress, setPatternPreviewAddress] = useState(undefined);
   const [cacheDate] = useState(new Date()); // only refetch the patternPreview on remount
@@ -91,7 +97,6 @@ function PatternSummary(props) {
   );
 
   const tags = tagTexts.map((text, index) => (
-
     <span className='tag' key={`tag-${index}`}>
       {text}
     </span>
@@ -125,9 +130,7 @@ function PatternSummary(props) {
               <span
                 className='icon'
                 style={{
-                  backgroundImage: `url(${Meteor.absoluteUrl(
-                    '/images/tablet_white.svg',
-                  )}`,
+                  backgroundImage: `url(${Meteor.absoluteUrl(tabletIcon)})`,
                 }}
               />
               {numberOfTablets}
