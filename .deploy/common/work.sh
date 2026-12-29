@@ -108,11 +108,7 @@ css_url=$("$candidate_node" -e '
   cd "$candidate/programs/server"
   # Install and rebuild server dependencies under Passenger's Node version.
   export PATH="${candidate_node%/*}:$PATH"
-  if [[ -f package-lock.json ]]; then
-    npm ci --omit=dev
-  else
-    npm install --omit=dev
-  fi
+  npm ci --omit=dev
 )
 
 if [[ -f "$active/Passengerfile.json" ]]; then

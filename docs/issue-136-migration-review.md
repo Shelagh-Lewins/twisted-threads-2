@@ -171,7 +171,20 @@ appropriate for that host. The shared deploy script works with both and
 checks the Node version Passenger is actually running before switching
 releases.
 
-### Prepare the production host
+### Deploy a patch on the current Node runtime
+
+Production already runs the 4.0.0 bundle on Node 26.15.1. The audit patch
+uses the same Node version and stylesheet URL pattern. Once the Eagle
+checks below pass and the changes are merged, run
+`./hippogriff2025_deploy.sh` from the tested `master` commit. This patch
+requires no Node or Nginx change.
+
+The same-runtime rollback was tested on Eagle during the 4.0.0 release.
+The rollback script verifies the restored app process and HTML response.
+If rollback occurs, also check that the previous release's stylesheet
+returns HTTP 200 with a CSS content type.
+
+### Prepare the production host for a Node upgrade
 
 1. Confirm the active Passenger app root with `sudo passenger-status`.
    Record the active bundle path, its `.node_version.txt`, the runtime of
@@ -213,6 +226,11 @@ Both [Eagle](../eagle2025_test_deploy.sh) and
 [upload script](../.deploy/common/initiate.sh) and
 [remote deployment script](../.deploy/common/work.sh).
 
+- Before building a release for either host, run `meteor npm ci` on the
+  computer with the repository checkout. This installs the build
+  dependencies from `package-lock.json`. If you already ran it against
+  the current lockfile, you can reuse that install. The deploy script
+  installs the packaged server dependencies separately on the server.
 - Each host's local deployment `.env` sets `SERVER` for SSH and `SITE_URL`
   for the HTTPS verification requests. Set `SITE_URL` to the site's
   canonical HTTPS URL without a path or trailing slash. The check connects
@@ -225,10 +243,10 @@ Both [Eagle](../eagle2025_test_deploy.sh) and
   running Passenger executable. If the versions differ or the existing
   app is unavailable, it stops and prints the manual step required.
 - The script installs dependencies with the running Node's directory on
-  `PATH`. It uses `npm ci --omit=dev` when the generated server bundle
-  contains a lockfile. The current archive has no server lockfile, so it
-  uses `npm install --omit=dev`. The app repository's lockfile represents
-  a different set of dependencies.
+  `PATH` and uses `npm ci --omit=dev` with the
+  [server shrinkwrap](../.deploy/common/server-npm-shrinkwrap.json) included
+  in the archive. The app repository's lockfile covers the separate local
+  build dependencies.
 - To restart the app, the script updates Passenger's `tmp/restart.txt`
   under the active bundle and makes requests through the local HTTPS
   listener. Use Passenger's default restart-file directory. The script
@@ -252,9 +270,10 @@ Both [Eagle](../eagle2025_test_deploy.sh) and
    and load All Patterns. If you added the earlier dedicated sudoers rule,
    remove it with `sudo visudo -f /etc/sudoers.d/twistedthreads-deploy`.
    The current deploy script needs neither helper.
-2. **On your computer**, from the local `twisted-threads-2` checkout, run
-   `./eagle2025_test_deploy.sh`. The script should report that it verified
-   the new release, its Node runtime and its stylesheet.
+2. **On your computer**, from the local `twisted-threads-2` checkout,
+   run `meteor npm ci` if you have yet to install against the current
+   lockfile, then run `./eagle2025_test_deploy.sh`. The script should report
+   that it verified the new release, its Node runtime and its stylesheet.
 3. **On Eagle**, repeat the smoke test and exercise rollback before
    promoting the deployment scripts to production. If the script cannot
    observe a new process after writing `tmp/restart.txt`, check the
@@ -267,20 +286,46 @@ Both [Eagle](../eagle2025_test_deploy.sh) and
   [full-app wiring test](../server/test/serverMethods.app-test.js)
   checks that the retired methods are unavailable and an active method
   still responds.
-- Audit the generated bundle under `programs/server` as well as the app
-  lockfile. The Eagle install and a local resolution of the generated
-  manifest both reported eight findings (three moderate, four high,
-  one critical). The critical `tar` finding is in the native install
-  dependency chain. The manifest also pins affected `underscore` and
-  `semver` versions. Evaluate a Meteor update or targeted bundle changes,
-  rerun the audit and native rebuild, and record the disposition of any
-  remaining findings before rollout. npm's forced fix proposes a
-  `node-gyp` major upgrade, so test any such change off production.
+- Audit the generated bundle under `programs/server` separately from the
+  app lockfile. The **unpatched 4.0.0** server install on Eagle reported
+  eight findings (three moderate, four high, one critical). The patch
+  below reports zero server findings. The latest app-lockfile audit
+  still reports four moderate findings in the `js-beautify` dependency
+  chain. Track those as a separate dependency update.
 - Build the final candidate and repeat the Eagle smoke test above with
   the updated deployment scripts. After deploying that candidate to
   production, verify the served release, stylesheet and DDP connection,
   then open a known pattern and its chart. Keep the rollback release
   available through those checks.
+
+### Packaged server audit patch
+
+The 4.0.0 Eagle and production installs shared the critical `tar`
+and high `underscore` findings. The patch keeps Meteor at 3.6.4 and
+updates the server dependencies after the Meteor build:
+`node-gyp` 13.2.0, `semver` 7.8.6, and `underscore` 1.13.9, with
+scoped `tar` 8.2.3 overrides for `node-gyp` and
+`@mapbox/node-pre-gyp`. [The build step](../.deploy/common/prepare-server-bundle.cjs)
+checks the generated pins against the expected Meteor manifest before
+copying the audited shrinkwrap into the archive. The deploy command also
+stops if `.meteor/release` changes. When upgrading Meteor, first build and
+audit an unpatched bundle. If Meteor has fixed the issues, remove the
+patch and its release check. If any fixes are still needed, review the
+generated pins, regenerate the shrinkwrap, and repeat the bundle tests
+before updating the release check.
+
+The local candidate's native rebuilds passed and its server audit
+reported zero vulnerabilities. With a disposable MongoDB, the built
+bundle served All Patterns and its stylesheet, returned a DDP method
+result, and resized and encoded an image with the bundled `sharp`.
+
+Eagle deployed the locked candidate as `20261229155557-VfJOopsL`.
+`npm ci --omit=dev` completed the native rebuilds and reported zero
+vulnerabilities. The deploy script verified Node 26.15.1 and the
+stylesheet. The maintainer confirmed that image upload and preview
+generation passed on this Eagle build. The earlier 4.0.0 same-runtime
+rollback test still applies because the patch leaves the release switch
+and rollback logic unchanged.
 
 ## Post-release follow-up
 
