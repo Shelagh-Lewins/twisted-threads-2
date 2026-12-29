@@ -1,4 +1,4 @@
-@import '../constants/variables';
+@use '../constants/variables' as *;
 
 .set-preview {
   background-color: $color-set-summary-preview-background;

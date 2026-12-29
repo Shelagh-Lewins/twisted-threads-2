@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 
@@ -52,7 +52,7 @@ const ForgotPasswordForm = (props) => {
 					) : null}
 				</label>
 			</div>
-			<Button type="submit" color="primary">Send a reset password email</Button>
+			<Button type="submit" variant="primary">Send a reset password email</Button>
 		</form>
 	);
 };

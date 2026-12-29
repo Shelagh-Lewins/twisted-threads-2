@@ -1,8 +1,8 @@
 import React, { Component } from 'react';
-import { Container, Row, Col } from 'reactstrap';
+import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 import { getIsLoading, login, setIsLoading } from '../modules/auth';
 import { clearErrors } from '../modules/errors';
@@ -47,14 +47,14 @@ class Login extends Component {
           {!Meteor.userId() && (
             <>
               <Row>
-                <Col lg='12'>
+                <Col lg={12}>
                   <h1>Login</h1>
                   <LoginForm handleSubmit={this.handleSubmit} />
                 </Col>
               </Row>
               <Row>
-                <Col lg='12'>
-                  <Link to='forgot-password'>Forgot password?</Link>
+                <Col lg={12}>
+                  <Link to='/forgot-password'>Forgot password?</Link>
                 </Col>
               </Row>
             </>

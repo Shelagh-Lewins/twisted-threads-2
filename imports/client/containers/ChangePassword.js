@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { Container, Row, Col } from 'reactstrap';
+import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 
@@ -70,7 +70,7 @@ class ChangePassword extends Component {
 				<Container>
 					{isAuthenticated && (
 						<Row>
-							<Col lg="12">
+							<Col lg={12}>
 								<h1>Change your password</h1>
 								<ChangePasswordForm
 									handleSubmit={this.handleSubmit}

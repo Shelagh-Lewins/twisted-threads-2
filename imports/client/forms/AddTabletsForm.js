@@ -1,7 +1,7 @@
 // add tablets to a pattern or border section
 
 import React from 'react';
-import { Button, Col, Row } from 'reactstrap';
+import { Button, Col, Row } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import { MAX_BORDER_TABLETS } from '../../modules/parameters';
@@ -112,7 +112,7 @@ const AddTabletsForm = (props) => {
               ) : null}
             </label>
             <div className='controls'>
-              <Button type='submit' color='primary'>
+              <Button type='submit' variant='primary'>
                 Add tablets
               </Button>
             </div>

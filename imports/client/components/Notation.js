@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { SVGBackwardWarp, SVGForwardWarp, SVGIdle } from '../modules/svg';
 import { DEFAULT_PALETTE } from '../../modules/parameters';
@@ -30,7 +30,7 @@ function Notation(props) {
 	if (patternType === 'freehand') {
 		handednessButton = (
 			<Button
-				color="primary"
+				variant="primary"
 				onClick={handleClickChangeHandedness}
 				title="Change handedness of tablet labels"
 			>

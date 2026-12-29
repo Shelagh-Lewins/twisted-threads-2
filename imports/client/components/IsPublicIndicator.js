@@ -3,7 +3,7 @@
 // By using props to populate the UI, we enable time travel and a direct connection with the store.
 
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -40,10 +40,11 @@ const IsPublicIndicator = (props) => {
 			<Button
 				disabled={disabled}
 				type="button"
+				variant="light"
 				onClick={onChangeIsPublic}
 				data-targetid={targetId}
 				data-ispublic={isPublicData}
-				className={`${isPublicData} btn btn-default`}
+				className={isPublicData}
 				title={tooltip}
 			>
 				<FontAwesomeIcon icon={['fas', iconName]} style={{ 'color': iconColors.default }} size="1x" />

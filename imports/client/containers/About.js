@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Button, Col, Container, Row } from 'reactstrap';
-import { Link } from 'react-router-dom';
+import { Button, Col, Container, Row } from 'react-bootstrap';
+import { Link } from 'react-router';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
 import MainMenu from '../components/MainMenu';
@@ -68,7 +68,7 @@ class About extends Component {
           <Button
             onClick={this.handleClickShowEmailButton}
             type='button'
-            color='secondary'
+            variant='secondary'
           >
             Show me how to get in touch
           </Button>

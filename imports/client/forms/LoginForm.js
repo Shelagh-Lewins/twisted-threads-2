@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 
@@ -73,7 +73,7 @@ const LoginForm = (props) => {
 					) : null}
 				</label>
 			</div>
-			<Button type="submit" color="primary">Login</Button>
+			<Button type="submit" variant="primary">Login</Button>
 		</form>
 	);
 };

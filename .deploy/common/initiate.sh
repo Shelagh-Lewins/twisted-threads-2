@@ -1,43 +1,59 @@
 #!/bin/bash
-set -e
+# Run on the machine with the Meteor checkout.
+set -euo pipefail
 
-# use to reference other scripts in the same directory as this one
-my_dir=`dirname $0`
-
-# Load environment variables from argument
-if [ -z "$1" ]; then
-  echo "Usage: $0 path/to/.env"
+if [[ $# != 1 ]]; then
+  echo "Usage: $0 path/to/.env" >&2
   exit 1
 fi
+
+script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+# SERVER is the SSH destination. SITE_URL selects the Nginx site to check.
 . "$1"
+: "${SERVER:?Set SERVER in the deployment environment file}"
+: "${SITE_URL:?Set SITE_URL in the deployment environment file}"
 
-### Configuration ###
-APP_DIR=/var/www/twistedthreads
-KEYFILE=
-REMOTE_SCRIPT_PATH=/tmp/deploy-twistedthreads.sh
-WORK_SCRIPT_PATH="$my_dir/work.sh"
-
-### Library ###
-
-function run()
-{
-  echo "Running: $@"
-  "$@"
-}
-
-### Automation steps ###
-
-if [[ "$KEYFILE" != "" ]]; then
-  KEYARG="-i $KEYFILE"
-else
-  KEYARG=
+if [[ ! "$SITE_URL" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+  echo "SITE_URL must be an HTTPS site URL with no path." >&2
+  exit 1
 fi
 
-run meteor build --server-only ../output
-mv ../output/*.tar.gz ./package.tar.gz
+ssh_options=()
+if [[ -n "${KEYFILE:-}" ]]; then
+  ssh_options+=(-i "$KEYFILE")
+fi
 
-run scp $KEYARG package.tar.gz $SERVER:$APP_DIR/
-run scp $KEYARG $WORK_SCRIPT_PATH $SERVER:$REMOTE_SCRIPT_PATH
-echo
-echo "---- Running deployment script on remote server ----"
-run ssh $KEYARG $SERVER bash $REMOTE_SCRIPT_PATH
+# Use a fresh directory so an earlier build cannot be uploaded by mistake.
+build_dir=$(mktemp -d)
+remote_stage=
+cleanup() {
+  rm -rf -- "$build_dir"
+  if [[ -n "$remote_stage" ]]; then
+    ssh "${ssh_options[@]}" "$SERVER" "rm -rf -- '$remote_stage'" || true
+  fi
+}
+trap cleanup EXIT
+
+meteor build --server-only "$build_dir"
+shopt -s nullglob
+archives=("$build_dir"/*.tar.gz)
+if (( ${#archives[@]} != 1 )); then
+  echo "Expected exactly one Meteor build archive." >&2
+  exit 1
+fi
+
+# Give each upload its own directory on the server.
+remote_stage=$(ssh "${ssh_options[@]}" "$SERVER" \
+  'mkdir -p /var/www/twistedthreads/tmp && mktemp -d /var/www/twistedthreads/tmp/deploy.XXXXXXXX')
+if [[ ! "$remote_stage" =~ ^/var/www/twistedthreads/tmp/deploy\.[A-Za-z0-9]+$ ]]; then
+  remote_stage=
+  echo "Unexpected remote staging path." >&2
+  exit 1
+fi
+
+scp "${ssh_options[@]}" "${archives[0]}" "$SERVER:$remote_stage/bundle.tar.gz"
+scp "${ssh_options[@]}" "$script_dir/work.sh" "$SERVER:$remote_stage/work.sh"
+# Hand off cleanup to work.sh so a dropped SSH connection cannot remove files it is using.
+uploaded_stage=$remote_stage
+remote_stage=
+ssh "${ssh_options[@]}" "$SERVER" "bash '$uploaded_stage/work.sh' '$uploaded_stage' '$SITE_URL'"

@@ -3,10 +3,11 @@ import PropTypes from 'prop-types';
 import {
   BrowserRouter as Router,
   Route,
-  Switch,
+  Routes,
+  Outlet,
   matchPath,
-  withRouter,
-} from 'react-router-dom';
+  useLocation,
+} from 'react-router';
 import { connect, Provider } from 'react-redux';
 import { Roles } from 'meteor/roles';
 
@@ -52,16 +53,17 @@ import {
 } from '../modules/auth';
 import {
   clearPatternData,
-  getIsLoading,
   getPatternId,
   hasPendingPatternEdits,
-  setIsLoading,
   savePatternData,
   setPatternId,
 } from '../modules/pattern';
-import { getPatternLayoutRevision } from '../../modules/patternLayout';
 import { clearAllEditModes } from '../modules/editingUtils';
 import AppContext from '../modules/appContext';
+import { hasPatternChartChanged } from '../../modules/patternChartSource';
+import getPatternRouteData from '../../modules/patternRouteData';
+import usePatternSubscription from '../modules/usePatternSubscription';
+import { RoutedPage } from '../modules/routerCompat';
 import Navbar from '../components/Navbar';
 import Login from './Login';
 import Register from './Register';
@@ -89,9 +91,6 @@ import {
 } from '../../modules/parameters';
 import './App.scss';
 
-// for optional url parameter with specified options, use regex: https://stackoverflow.com/questions/47369023/react-router-v4-allow-only-certain-parameters-in-url
-// this allows pattern/id/tabname and pattern/id/weaving with different components
-
 library.add(
   faBookOpen,
   faQuestionCircle,
@@ -111,7 +110,7 @@ library.add(
 
 const PrintViewContainer = () => (
   <div className='app-container'>
-    <Route exact path='/pattern/:id/print-view' component={WeavingPrintView} />
+    <RoutedPage component={WeavingPrintView} />
   </div>
 );
 
@@ -122,33 +121,7 @@ const DefaultContainer = () => (
   <div className='app-container'>
     <Navbar />
     <div className='main-container'>
-      <Route exact path='/login' component={Login} />
-      <Route exact path='/register' component={Register} />
-      <Route exact path='/welcome' component={Welcome} />
-      <Route exact path='/account' component={Account} />
-      <Route exact path='/verify-email/:token' component={VerifyEmail} />
-      <Route exact path='/change-password' component={ChangePassword} />
-      <Route exact path='/forgot-password' component={ForgotPassword} />
-      <Route exact path='/reset-password/:token' component={ResetPassword} />
-      <Route exact path='/' component={Home} />
-      <Route exact path='/recent-patterns' component={RecentPatterns} />
-      <Route exact path='/new-patterns' component={NewPatterns} />
-      <Route exact path='/all-patterns' component={AllPatterns} />
-      <Route exact path='/people' component={People} />
-      <Route exact path='/about' component={About} />
-      <Route exact path='/faq' component={FAQPage} />
-      <Route exact path='/pattern/:id/:tab(design|info)?' component={Pattern} />
-      <Route
-        exact
-        path='/pattern/:id/weaving'
-        component={InteractiveWeavingChart}
-      />
-      <Route exact path='/set/:id' component={Set} />
-      <Route
-        exact
-        path='/user/:id/:tab(profile|patterns|colorbooks|sets)?'
-        component={User}
-      />
+      <Outlet />
     </div>
   </div>
 );
@@ -156,16 +129,114 @@ const DefaultContainer = () => (
 function App() {
   return (
     <Provider store={store}>
-      <Router>
+      <Router useTransitions={false}>
         <DatabaseProvider>
-          <Switch>
+          <Routes>
             <Route
-              exact
               path='/pattern/:id/print-view'
-              component={PrintViewContainer}
+              element={<PrintViewContainer />}
             />
-            <Route component={DefaultContainer} />
-          </Switch>
+            <Route element={<DefaultContainer />}>
+              <Route path='/login' element={<RoutedPage component={Login} />} />
+              <Route
+                path='/register'
+                element={<RoutedPage component={Register} />}
+              />
+              <Route
+                path='/welcome'
+                element={<RoutedPage component={Welcome} />}
+              />
+              <Route
+                path='/account'
+                element={<RoutedPage component={Account} />}
+              />
+              <Route
+                path='/verify-email/:token'
+                element={<RoutedPage component={VerifyEmail} />}
+              />
+              <Route
+                path='/change-password'
+                element={<RoutedPage component={ChangePassword} />}
+              />
+              <Route
+                path='/forgot-password'
+                element={<RoutedPage component={ForgotPassword} />}
+              />
+              <Route
+                path='/reset-password/:token'
+                element={<RoutedPage component={ResetPassword} />}
+              />
+              <Route path='/' element={<RoutedPage component={Home} />} />
+              <Route
+                path='/recent-patterns'
+                element={<RoutedPage component={RecentPatterns} />}
+              />
+              <Route
+                path='/new-patterns'
+                element={<RoutedPage component={NewPatterns} />}
+              />
+              <Route
+                path='/all-patterns'
+                element={<RoutedPage component={AllPatterns} />}
+              />
+              <Route path='/people' element={<RoutedPage component={People} />} />
+              <Route path='/about' element={<RoutedPage component={About} />} />
+              <Route path='/faq' element={<RoutedPage component={FAQPage} />} />
+              <Route
+                path='/pattern/:id'
+                element={<RoutedPage component={Pattern} />}
+              />
+              <Route
+                path='/pattern/:id/design'
+                element={
+                  <RoutedPage component={Pattern} params={{ tab: 'design' }} />
+                }
+              />
+              <Route
+                path='/pattern/:id/info'
+                element={
+                  <RoutedPage component={Pattern} params={{ tab: 'info' }} />
+                }
+              />
+              <Route
+                path='/pattern/:id/weaving'
+                element={<InteractiveWeavingChart />}
+              />
+              <Route
+                path='/set/:id'
+                element={<RoutedPage component={Set} />}
+              />
+              <Route
+                path='/user/:id'
+                element={<RoutedPage component={User} />}
+              />
+              <Route
+                path='/user/:id/profile'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'profile' }} />
+                }
+              />
+              <Route
+                path='/user/:id/patterns'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'patterns' }} />
+                }
+              />
+              <Route
+                path='/user/:id/colorbooks'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'colorbooks' }} />
+                }
+              />
+              <Route
+                path='/user/:id/sets'
+                element={
+                  <RoutedPage component={User} params={{ tab: 'sets' }} />
+                }
+              />
+              <Route path='*' element={null} />
+            </Route>
+          </Routes>
         </DatabaseProvider>
       </Router>
     </Provider>
@@ -173,9 +244,7 @@ function App() {
 }
 
 export const withDatabase = withTracker((props) => {
-  const { dispatch, location } = props;
-  let pattern;
-  let patternIdParam;
+  const { dispatch, patternId, patternSubscription } = props;
 
   Meteor.call('auth.getMaintenanceMode', (err, response) => {
     if (response) {
@@ -189,7 +258,6 @@ export const withDatabase = withTracker((props) => {
 
   // provide information about the user
   const state = store.getState();
-  const isLoading = getIsLoading(state);
 
   // check for login, logout, change of email verifiction status. Update record of user in state.auth if there is a change.
   const MeteorUserId = Meteor.user() ? Meteor.user()._id : undefined; // Meteor.userId() can load before Meteor.user(), causing a double update
@@ -264,122 +332,75 @@ export const withDatabase = withTracker((props) => {
 
   // provide information for any pattern page
   // using context allows us to send data to the page component and the Navbar with a single subscription
-  if (location) {
-    const { pathname } = location;
+  // Navbar always needs to know about the user's sets
+  // pattern list pages need to know about tags
+  const values = {
+    allTags: [],
+    sets: [],
+  };
 
-    Meteor.subscribe('setsForUser', Meteor.userId());
+  Meteor.subscribe('setsForUser', Meteor.userId());
 
-    // Navbar always needs to know about the user's sets
-    // pattern list pages need to know about tags
-    const values = {
-      allTags: [],
-      sets: [],
-    };
+  values.sets = Sets.find().fetch();
 
-    Meteor.subscribe('setsForUser', Meteor.userId());
-
-    values.sets = Sets.find().fetch();
-
-    const matchPattern = matchPath(pathname, {
-      path: '/pattern/:id',
-      exact: false,
-      strict: false,
-    });
-
-    if (matchPattern) {
-      // on any pattern route, page component and Navbar need pattern data
-      patternIdParam = matchPattern.params.id;
-
-      if (patternIdParam) {
-        dispatch(setPatternId(patternIdParam));
-
-        // happens if user copies a pattern
-        if (patternIdParam !== getPatternId(state)) {
-          dispatch(setIsLoading(true));
-          dispatch(clearPatternData()); // force chart data to be rebuilt
-        }
-
-        const handle = Meteor.subscribe('pattern', patternIdParam, {
-          onReady: () => {
-            pattern = Patterns.findOne({ _id: patternIdParam });
-
-            // check pattern is found
-            if (pattern) {
-              const { createdBy } = pattern;
-
-              Meteor.subscribe('users', [createdBy]);
-              Meteor.subscribe('colorBooks', createdBy);
-              Meteor.subscribe('patternImages', pattern._id);
-              Meteor.subscribe('tags');
-            }
-          },
-        });
-
-        numberOfPatternImages = PatternImages.find({
-          patternId: patternIdParam,
-        }).count();
-
-        if (numberOfPatternImages !== getNumberOfPatternImages(state)) {
-          dispatch(setNumberOfPatternImages(numberOfPatternImages));
-        }
-
-        // we must find pattern here or the tracker doesn't update when the subscription is loaded
-        pattern = Patterns.findOne({ _id: patternIdParam });
-
-        if (pattern) {
-          values.colorBooks = ColorBooks.find(
-            { createdBy: pattern.createdBy },
-            {
-              sort: { nameSort: 1 },
-            },
-          ).fetch();
-          values.createdByUser = Meteor.users.findOne({
-            _id: pattern.createdBy,
-          });
-          values.pattern = pattern;
-          values.patternImages = PatternImages.find({
-            patternId: pattern._id,
-          }).fetch();
-          values.allTags = Tags.find().fetch();
-
-          // make sure full individual pattern data are loaded and the user who owns it
-          // if you navigate from a user page, the pattern summary detail will already by loaded
-          // but not the full details, causing an error
-          // only dispatch the action if there will be a change
-          // which can be because of switching to a different pattern
-          if (isLoading && handle.ready()) {
-            if (!state.pattern.patternDataReady) {
-              // once the data are loaded, build the charts
-              dispatch(savePatternData(pattern));
-              clearAllEditModes(dispatch);
-            }
-
-            // everything is ready to render
-            dispatch(setIsLoading(false));
-          } else if (!isLoading && !handle.ready()) {
-            dispatch(setIsLoading(true));
-          } else if (
-            state.pattern.patternDataReady &&
-            handle.ready() &&
-            !hasPendingPatternEdits(patternIdParam) &&
-            getPatternLayoutRevision(pattern) !==
-              getPatternLayoutRevision(state.pattern)
-          ) {
-            dispatch(savePatternData(pattern));
-          }
-        } else if (handle.ready()) {
-          // pattern doesn't exist or isn't visible to user
-          dispatch(setIsLoading(false));
-        }
-        values.patternId = patternIdParam; // passed separately in case pattern isn't found
-      }
+  if (patternId) {
+    values.patternId = patternId;
+    if (patternId !== getPatternId(state)) {
+      dispatch(setPatternId(patternId));
+      dispatch(clearPatternData());
     }
 
-    //values.isLoadingUser = !Accounts.loginServicesConfigured(); // broken in Meteor 2.9 https://github.com/meteor/meteor/issues/12375
-    values.isLoadingUser = Accounts._loginServicesHandle === 'undefined'; // attempt at a workaround, to detect that Accounts is ready
+    const { hasPatternLoadError, isPatternLoading, pattern } =
+      getPatternRouteData(
+        patternSubscription?.handle.ready(),
+        Patterns.findOne({ _id: patternId }),
+        patternSubscription?.failed.get(),
+      );
+    values.hasPatternLoadError = hasPatternLoadError;
+    values.isPatternLoading = isPatternLoading;
+    values.pattern = pattern;
 
-    return values;
+    numberOfPatternImages = PatternImages.find({ patternId }).count();
+    if (numberOfPatternImages !== getNumberOfPatternImages(state)) {
+      dispatch(setNumberOfPatternImages(numberOfPatternImages));
+    }
+
+    if (pattern) {
+      const { createdBy } = pattern;
+      Meteor.subscribe('users', [createdBy]);
+      Meteor.subscribe('colorBooks', createdBy);
+      Meteor.subscribe('patternImages', patternId);
+      Meteor.subscribe('tags');
+
+      values.colorBooks = ColorBooks.find(
+        { createdBy },
+        { sort: { nameSort: 1 } },
+      ).fetch();
+      values.createdByUser = Meteor.users.findOne({ _id: createdBy });
+      values.patternImages = PatternImages.find({ patternId }).fetch();
+      values.allTags = Tags.find().fetch();
+
+      const currentPatternState = store.getState().pattern;
+      const patternDataIsCurrent =
+        currentPatternState.patternDataReady &&
+        currentPatternState.loadedPatternId === patternId;
+
+      if (!patternDataIsCurrent) {
+        dispatch(savePatternData(pattern));
+        clearAllEditModes(dispatch);
+      } else if (
+        !hasPendingPatternEdits(patternId) &&
+        hasPatternChartChanged(pattern, currentPatternState.chartSource)
+      ) {
+        dispatch(savePatternData(pattern));
+      }
+    }
   }
+
+  //values.isLoadingUser = !Accounts.loginServicesConfigured(); // broken in Meteor 2.9 https://github.com/meteor/meteor/issues/12375
+  values.isLoadingUser = Accounts._loginServicesHandle === 'undefined'; // attempt at a workaround, to detect that Accounts is ready
+
+  return values;
 });
 
 // put the database data into the provider as 'value', a magic property name
@@ -388,10 +409,13 @@ function ProviderInner({
   children,
   colorBooks,
   createdByUser,
+  hasPatternLoadError,
   isLoadingUser,
+  isPatternLoading,
   pattern,
   patternId,
   patternImages,
+  retryPattern,
   sets,
 }) {
   // isMobile state and debounced resize handler
@@ -425,10 +449,13 @@ function ProviderInner({
         allTags,
         colorBooks,
         createdByUser,
+        hasPatternLoadError,
         isLoadingUser,
+        isPatternLoading,
         pattern,
         patternId,
         patternImages,
+        retryPattern,
         sets,
         isMobile,
       }}
@@ -448,21 +475,40 @@ ProviderInner.propTypes = {
   ]).isRequired,
   colorBooks: PropTypes.arrayOf(PropTypes.any),
   createdByUser: PropTypes.objectOf(PropTypes.any),
+  hasPatternLoadError: PropTypes.bool,
   isLoadingUser: PropTypes.bool,
+  isPatternLoading: PropTypes.bool,
   pattern: PropTypes.objectOf(PropTypes.any),
   patternId: PropTypes.string,
   patternImages: PropTypes.arrayOf(PropTypes.any),
+  retryPattern: PropTypes.func.isRequired,
   sets: PropTypes.arrayOf(PropTypes.any),
   // isMobile is managed by ProviderInner
   // not passed as a prop by a parent componet
   // so it's not in propTypes
 };
 
-// withRouter gives us location
-// connect gives us dispatch
-export const DatabaseProvider = withRouter(
-  connect()(withDatabase(ProviderInner)),
-);
+const TrackedDatabaseProvider = connect()(withDatabase(ProviderInner));
+
+export function DatabaseProvider({ children }) {
+  const { pathname } = useLocation();
+  const patternId = matchPath({ path: '/pattern/:id', end: false }, pathname)
+    ?.params.id;
+  const { patternSubscription, retryPattern } =
+    usePatternSubscription(patternId);
+
+  return (
+    <TrackedDatabaseProvider
+      patternId={patternId}
+      patternSubscription={patternSubscription}
+      retryPattern={retryPattern}
+    >
+      {children}
+    </TrackedDatabaseProvider>
+  );
+}
+
+DatabaseProvider.propTypes = { children: PropTypes.node.isRequired };
 export const DatabaseConsumer = AppContext.Consumer;
 
 export default App;

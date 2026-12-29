@@ -2,17 +2,13 @@
 
 import React, { PureComponent } from 'react';
 import ReactDOM from 'react-dom';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { addColorBook, removeColorBook } from '../modules/colorBook';
 import { getRemoveColorBookMessage } from '../../modules/parameters';
 import AddColorBookForm from '../forms/AddColorBookForm';
 import ColorBook from './ColorBook';
 import './ColorBooks.scss';
-
-// colors have nothing to identify them except index
-// note row here indicates hole of the tablet
-// so disable the rule below
 
 class ColorBooks extends PureComponent {
   constructor(props) {
@@ -164,7 +160,7 @@ class ColorBooks extends PureComponent {
         {canEdit && (
           <>
             <Button
-              color='secondary'
+              variant='secondary'
               disabled={disabled}
               onClick={() => handleEditColorBook(true)}
               title='Edit'
@@ -172,7 +168,7 @@ class ColorBooks extends PureComponent {
               Edit
             </Button>
             <Button
-              color='danger'
+              variant='danger'
               disabled={disabled}
               onClick={this.handleClickRemoveColorBook}
               title='Delete'
@@ -184,7 +180,7 @@ class ColorBooks extends PureComponent {
         {canCreateColorBook && (
           <Button
             className='add'
-            color='secondary'
+            variant='secondary'
             disabled={disabled}
             onClick={this.handleClickAdd}
             title='Add colour book'

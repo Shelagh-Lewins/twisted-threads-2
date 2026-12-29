@@ -1,5 +1,5 @@
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { editColorBookColor, editColorBookName } from '../modules/colorBook';
 import InlineColorPicker from './InlineColorPicker';
@@ -130,7 +130,7 @@ class EditColorBook extends PureComponent {
 
     const doneButton = (
       <Button
-        color='primary'
+        variant='primary'
         className='done'
         onClick={handleClickDone}
         title='Done'

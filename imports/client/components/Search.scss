@@ -1,4 +1,4 @@
-@import '../constants/variables';
+@use '../constants/variables' as *;
 $rw-font-path: '~/fonts';
 $rw-img-path: '~/img';
 

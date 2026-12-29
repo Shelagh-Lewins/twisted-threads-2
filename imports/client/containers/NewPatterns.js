@@ -5,14 +5,18 @@ import {
 } from '../modules/patternPage';
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Alert, Button, Col, Container, Row, Spinner } from 'reactstrap';
+import {
+  Alert,
+  Button,
+  Col,
+  Container,
+  Row,
+  Spinner,
+} from 'react-bootstrap';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
-import store from '../modules/store';
-import { getIsLoading, setIsLoading } from '../modules/pattern';
 import { PatternPreviews, Patterns, Tags } from '../../modules/collection';
-import Loading from '../components/Loading';
 import MainMenu from '../components/MainMenu';
 import PatternFilterForm from '../forms/PatternFilterForm';
 import PaginatedList from '../components/PaginatedList';
@@ -48,7 +52,6 @@ class NewPatterns extends Component {
       countRetry,
       onCountError,
       retryPatternPage,
-      isLoading,
       patternCountIsReady,
       isResultsLoading,
       patternCount,
@@ -67,62 +70,60 @@ class NewPatterns extends Component {
         />
         <MainMenu />
         <div className='menu-selected-area'>
-          {isLoading && <Loading />}
           <Container>
             <Row>
-              <Col lg='12'>
+              <Col lg={12}>
                 <h1>New patterns</h1>
               </Col>
             </Row>
           </Container>
-          {!isLoading && (
-            <>
-              <PatternFilterForm />
-              <PaginatedList
-                currentPageNumber={currentPageNumber}
-                dispatch={dispatch}
-                history={history}
-                itemCount={patternCount}
-                invalidPage={invalidPage}
-                itemCountReady={patternCountIsReady && !countError}
-                useForcePage
-                resultCountLabel='pattern'
+          <PatternFilterForm />
+          <Container>
+            {!pageError && countError && (
+              <Alert variant='danger'>
+                Unable to count patterns. {countError}{' '}
+                <Button variant='link' onClick={retryPatternPage}>
+                  Try again
+                </Button>
+              </Alert>
+            )}
+            {pageError && (
+              <Alert variant='danger'>
+                Unable to load patterns. {pageError}{' '}
+                <Button variant='link' onClick={retryPatternPage}>
+                  Try again
+                </Button>
+              </Alert>
+            )}
+          </Container>
+          <PaginatedList
+            currentPageNumber={currentPageNumber}
+            dispatch={dispatch}
+            history={history}
+            itemCount={patternCount}
+            invalidPage={invalidPage}
+            itemCountReady={patternCountIsReady && !countError}
+            useForcePage
+            resultCountLabel='pattern'
+          >
+            {pageError ? null : isResultsLoading ? (
+              <div
+                aria-label='Loading patterns'
+                className='d-flex justify-content-center py-5'
+                role='status'
               >
-                {!pageError && countError && (
-                  <Alert color='danger'>
-                    Unable to count patterns. {countError}{' '}
-                    <Button color='link' onClick={retryPatternPage}>
-                      Try again
-                    </Button>
-                  </Alert>
-                )}
-                {pageError ? (
-                  <Alert color='danger'>
-                    Unable to load patterns. {pageError}{' '}
-                    <Button color='link' onClick={retryPatternPage}>
-                      Try again
-                    </Button>
-                  </Alert>
-                ) : isResultsLoading ? (
-                  <div
-                    aria-label='Loading patterns'
-                    className='d-flex justify-content-center py-5'
-                    role='status'
-                  >
-                    <Spinner color='secondary' />
-                  </div>
-                ) : (
-                  <PatternList
-                    dispatch={dispatch}
-                    patternPreviews={patternPreviews}
-                    patterns={patterns}
-                    tags={tags}
-                    users={users}
-                  />
-                )}
-              </PaginatedList>
-            </>
-          )}
+                <Spinner variant='secondary' />
+              </div>
+            ) : (
+              <PatternList
+                dispatch={dispatch}
+                patternPreviews={patternPreviews}
+                patterns={patterns}
+                tags={tags}
+                users={users}
+              />
+            )}
+          </PaginatedList>
         </div>
       </PageWrapper>
     );
@@ -156,7 +157,6 @@ NewPatterns.propTypes = {
   retryPatternPage: PropTypes.func.isRequired,
   itemsPerPage: PropTypes.number.isRequired,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
-  isLoading: PropTypes.bool.isRequired,
   isResultsLoading: PropTypes.bool.isRequired,
   patternCount: PropTypes.number.isRequired,
   patternCountIsReady: PropTypes.bool.isRequired,
@@ -200,7 +200,6 @@ function mapStateToProps(state, ownProps) {
     filterMinTablets,
     filterPatternTypes,
     filterWillRepeat,
-    isLoading: getIsLoading(state),
     itemsPerPage,
     patternCount: state.pattern.patternCount,
     patternCountIsReady: isPatternCountCurrent(state.pattern, {
@@ -212,7 +211,6 @@ function mapStateToProps(state, ownProps) {
 
 const Tracker = withTracker((props) => {
   const {
-    dispatch,
     filterHasIdlePicks,
     filterHasMissedHole,
     filterIsTwistNeutral,
@@ -227,8 +225,6 @@ const Tracker = withTracker((props) => {
     pageSkip,
     searchTerm,
   } = props;
-  const state = store.getState();
-  const isLoading = getIsLoading(state);
 
   Meteor.subscribe('tags');
   const pageArgs = {
@@ -262,12 +258,6 @@ const Tracker = withTracker((props) => {
     Boolean(pageError) ||
     (handle.ready() &&
       secondaryPatternSubscriptions(patterns, callbacks).ready());
-
-  if (isLoading && resultsReady) {
-    setTimeout(() => {
-      dispatch(setIsLoading(false));
-    }, 1);
-  }
 
   return {
     isResultsLoading: !resultsReady,

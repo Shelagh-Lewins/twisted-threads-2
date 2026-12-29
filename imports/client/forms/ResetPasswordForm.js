@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Col, Row } from 'reactstrap';
+import { Button, Col, Row } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 
@@ -43,7 +43,7 @@ const ResetPasswordForm = (props) => {
 	return (
 		<form onSubmit={formik.handleSubmit}>
 			<Row className="form-group">
-				<Col sm="6">
+				<Col sm={6}>
 					<label htmlFor="password">
 						New password
 						<input
@@ -64,7 +64,7 @@ const ResetPasswordForm = (props) => {
 				</Col>
 			</Row>
 			<Row className="form-group">
-				<Col sm="6">
+				<Col sm={6}>
 					<label htmlFor="confirmPassword">
 						Confirm password
 						<input
@@ -84,7 +84,7 @@ const ResetPasswordForm = (props) => {
 					</label>
 				</Col>
 			</Row>
-			<Button type="submit" color="primary">Reset password</Button>
+			<Button type="submit" variant="primary">Reset password</Button>
 		</form>
 	);
 };

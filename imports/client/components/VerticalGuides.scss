@@ -1,5 +1,5 @@
-@import '../constants/variables';
-@import '../constants/mixins.scss';
+@use '../constants/variables' as *;
+@use '../constants/mixins.scss' as *;
 
 .vertical-guides {
   bottom: 0;

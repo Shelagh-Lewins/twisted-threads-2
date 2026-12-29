@@ -1,12 +1,10 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Col, Container, Row } from 'reactstrap';
+import { Col, Container, Row } from 'react-bootstrap';
 import { withTracker } from 'meteor/react-meteor-data';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import PropTypes from 'prop-types';
 import PageWrapper from '../components/PageWrapper';
-import store from '../modules/store';
-import { getIsLoading, setIsLoading } from '../modules/pattern';
 import {
   getCanCreatePattern,
   getIsAuthenticated,
@@ -54,7 +52,7 @@ class Home extends Component {
 
   componentDidMount() {
     document.body.classList.add(bodyClass);
-
+    window.addEventListener('resize', this.trackWindowSize);
     this.trackWindowSize();
   }
 
@@ -68,9 +66,6 @@ class Home extends Component {
     const containerElm = this.containerRef.current;
 
     if (containerElm) {
-      // avoid error in maintenance mode
-      window.addEventListener('resize', containerElm);
-
       // find the containing element's applied styles
       const compStyles = window.getComputedStyle(containerElm);
 
@@ -118,7 +113,7 @@ class Home extends Component {
           <Container>
             {isLoading && <Loading />}
             <Row>
-              <Col lg='12'>
+              <Col lg={12}>
                 <p>
                   <strong>
                     Welcome to Twisted Threads, the online app for tablet
@@ -266,15 +261,11 @@ function mapStateToProps(state) {
     canCreatePattern: getCanCreatePattern(state),
     errors: state.errors,
     isAuthenticated: getIsAuthenticated(state),
-    isLoading: getIsLoading(state),
     isVerified: getIsVerified(state),
   };
 }
 
-const Tracker = withTracker(({ dispatch }) => {
-  const state = store.getState();
-  const isLoading = getIsLoading(state);
-
+const Tracker = withTracker(() => {
   const allPatterns = Patterns.find(
     {},
     {
@@ -350,19 +341,10 @@ const Tracker = withTracker(({ dispatch }) => {
     myPatternsSecondaryHandles?.ready() &&
     newPatternsSecondaryHandles?.ready();
 
-  if (isLoading && handle.ready() && allSecondaryHandlesReady) {
-    setTimeout(() => {
-      dispatch(setIsLoading(false));
-    }, 1);
-  } else if (!isLoading && !handle.ready()) {
-    setTimeout(() => {
-      dispatch(setIsLoading(true));
-    }, 1);
-  }
-
   return {
     allPatterns,
     allUsers,
+    isLoading: !handle.ready() || !allSecondaryHandlesReady,
     myPatterns,
     newPatterns,
     patternPreviews: PatternPreviews.find().fetch(),

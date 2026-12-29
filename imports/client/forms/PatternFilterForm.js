@@ -1,14 +1,14 @@
 // filter a paginated list
 
 import React, { useEffect, useRef } from 'react';
-import { Button, Col, Row } from 'reactstrap';
+import { Button, Col, Row } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
-import { useHistory } from 'react-router-dom';
 import validateInteger from '../modules/validateInteger';
 import { setPatternFilters, updateFilterRemove } from '../modules/pattern';
 import { mergePatternFilterQuery } from '../modules/patternPage';
+import { useRouterHistory } from '../modules/routerCompat';
 import {
   ALLOWED_HOLES,
   ALLOWED_PATTERN_TYPES,
@@ -35,7 +35,7 @@ const PatternFilterForm = (props) => {
     searchTerm,
     willRepeat,
   } = props;
-  const history = useHistory();
+  const history = useRouterHistory();
   const filterTimeout = useRef(null);
 
   const updateSearchInUrl = (filters) => {
@@ -283,7 +283,7 @@ const PatternFilterForm = (props) => {
       </h3>
       <form onSubmit={formik.handleSubmit}>
         <Row className='pattern-search-row'>
-          <Col className='pattern-search-controls' lg='12'>
+          <Col className='pattern-search-controls' lg={12}>
             <label htmlFor='patternSearch'>Search:</label>
             <input
               aria-label='Search by name or tag'
@@ -300,7 +300,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row className='pattern-filter-options-row'>
-          <Col lg='12'>
+          <Col lg={12}>
             <div className='filter-checkbox'>
               <label
                 className={`checkbox-label ${
@@ -324,7 +324,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row>
-          <Col lg='12'>
+          <Col lg={12}>
             <div className='filter-checkbox'>
               <label
                 className={`checkbox-label ${
@@ -353,7 +353,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row className='pattern-filter-options-row'>
-          <Col lg='12'>
+          <Col lg={12}>
             <fieldset className='pattern-filter-options'>
               <legend>Pattern type:</legend>
               <div className='pattern-filter-option-list'>
@@ -382,7 +382,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row className='pattern-filter-options-row'>
-          <Col lg='12'>
+          <Col lg={12}>
             <fieldset className='pattern-filter-options'>
               <legend>Number of tablet holes:</legend>
               <div className='pattern-filter-option-list'>
@@ -411,7 +411,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row className='form-group'>
-          <Col lg='12'>
+          <Col lg={12}>
             Show patterns with between
             <label htmlFor='minTablets'>
               Minimum tablets
@@ -470,7 +470,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row className='form-group'>
-          <Col lg='12'>
+          <Col lg={12}>
             Show patterns with between
             <label htmlFor='minColors'>
               Minimum colours
@@ -529,7 +529,7 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row className='pattern-filter-options-row'>
-          <Col lg='12'>
+          <Col lg={12}>
             <fieldset className='pattern-filter-options'>
               <legend>Only show patterns with:</legend>
               <div className='pattern-filter-option-list'>
@@ -566,17 +566,17 @@ const PatternFilterForm = (props) => {
           </Col>
         </Row>
         <Row className='pattern-filter-actions-row'>
-          <Col lg='12'>
+          <Col lg={12}>
             <div className='controls'>
               <Button
-                color='secondary'
+                variant='secondary'
                 disabled={!filterActive}
                 onClick={handleClearSearchAndFilters}
                 type='button'
               >
                 Clear search &amp; filters
               </Button>
-              <Button type='submit' color='primary'>
+              <Button type='submit' variant='primary'>
                 Update
               </Button>
             </div>

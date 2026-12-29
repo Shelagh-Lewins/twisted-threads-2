@@ -17,7 +17,7 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
-import * as S3PresignedPost from '@aws-sdk/s3-presigned-post';
+import s3PresignedPost from '../modules/s3PresignedPost';
 import s3Client, { S3_REGION } from '../modules/s3Client';
 
 const sharp = require('sharp');
@@ -44,7 +44,7 @@ if (Meteor.isServer) {
       });
 
       sinon
-        .stub(S3PresignedPost, 'createPresignedPost')
+        .stub(s3PresignedPost, 'createPresignedPost')
         .callsFake(async (s3, params) => ({
           url: `https://s3.${S3_REGION}.amazonaws.com/${process.env.AWS_BUCKET}/`,
           fields: {

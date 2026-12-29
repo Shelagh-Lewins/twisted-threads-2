@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { Container, Row, Col } from 'reactstrap';
+import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 
@@ -48,7 +48,7 @@ class ResetPassword extends Component {
 			>
 				<Container>
 					<Row>
-						<Col lg="12">
+						<Col lg={12}>
 							<h1>Reset your password</h1>
 							<ResetPasswordForm
 								handleSubmit={this.handleSubmit}

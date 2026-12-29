@@ -5,3 +5,11 @@ twistedthreads2.conf
 package.tar.gz
 
 
+
+# Meteor Modern-Tools build context directories
+_build
+*/build-assets*
+*/build-chunks*
+
+# Meteor Modern-Tools build context directories
+.rsdoctor

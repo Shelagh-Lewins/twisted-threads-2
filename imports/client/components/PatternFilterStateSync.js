@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
 import { createSelector } from 'reselect';
-import { useHistory, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import { setPatternFilters } from '../modules/pattern';
+import { useRouterHistory } from '../modules/routerCompat';
 import {
   getPatternFilterFormValues,
   mergePatternFilterQuery,
@@ -11,7 +12,7 @@ import {
 } from '../modules/patternPage';
 
 const PatternFilterStateSync = ({ dispatch, patternFilterValues }) => {
-  const history = useHistory();
+  const history = useRouterHistory();
   const location = useLocation();
   const lastLocationKey = useRef(null);
   const previousPathname = useRef(null);

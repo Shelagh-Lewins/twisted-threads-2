@@ -1,5 +1,5 @@
 import React, { PureComponent } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import EditableTextForm from '../forms/EditableTextForm';
 import './EditableText.scss';
@@ -51,7 +51,7 @@ class EditableText extends PureComponent {
     return (
       <div className='controls'>
         {!isEditing && (
-          <Button color='primary' onClick={this.onClickEdit}>
+          <Button variant='primary' onClick={this.onClickEdit}>
             {editButtonText || 'Edit'}
           </Button>
         )}

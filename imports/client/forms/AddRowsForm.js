@@ -1,7 +1,7 @@
 // add rows to an 'individual' type pattern
 
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import {
@@ -128,7 +128,7 @@ const AddRowsForm = (props) => {
 						) : null}
 					</label>
 					<div className="controls">
-						<Button disabled={cannotAddRows} type="submit" color="primary">Add rows</Button>
+						<Button disabled={cannotAddRows} type="submit" variant="primary">Add rows</Button>
 					</div>
 				</div>
 			</form>

@@ -20,7 +20,7 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
-import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import s3PresignedPost from '../modules/s3PresignedPost';
 import s3Client, { S3_REGION } from '../modules/s3Client';
 
 const moment = require('moment');
@@ -172,7 +172,7 @@ Meteor.methods({
     };
 
     try {
-      const data = await createPresignedPost(s3Client, params);
+      const data = await s3PresignedPost.createPresignedPost(s3Client, params);
       const downloadUrl = `${data.url.replace(/\/+$/, '')}/${key}`;
 
       return {

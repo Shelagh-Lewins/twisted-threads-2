@@ -1,4 +1,4 @@
-@import "../constants/variables";
+@use "../constants/variables" as *;
 
 .twill-start-row-form {
 	margin-top: 8px;

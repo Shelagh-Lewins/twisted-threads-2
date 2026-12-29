@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { Container, Row, Col } from 'reactstrap';
+import { Container, Row, Col } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 
@@ -62,7 +62,7 @@ class ForgotPassword extends Component {
 			>
 				<Container>
 					<Row>
-						<Col lg="12">
+						<Col lg={12}>
 							<h1>Forgot your password?</h1>
 							<p>Enter your email address and a reset password email will be sent to you</p>
 							<ForgotPasswordForm

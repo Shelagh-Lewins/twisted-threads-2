@@ -20,9 +20,6 @@ import { savePatternPreview } from '../modules/patternPreview';
 import '../constants/globals';
 import './PatternPreview.scss';
 
-// so disable the rule below
-
-
 class PatternPreview extends Component {
   constructor(props) {
     super(props);

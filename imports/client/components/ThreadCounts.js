@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 import {
@@ -77,7 +77,7 @@ function ThreadCounts(props) {
     <div className='controls'>
       {isEditing ? (
         <Button
-          color='primary'
+          variant='primary'
           onClick={() => {
             setIsEditing(false);
             setSelectedColorIndex(null);
@@ -87,7 +87,7 @@ function ThreadCounts(props) {
         </Button>
       ) : (
         <Button
-          color='primary'
+          variant='primary'
           onClick={() => {
             const firstIndex = Object.keys(threadCounts)
               .map((key) => parseInt(key, 10))

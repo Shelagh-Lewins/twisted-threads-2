@@ -1,6 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Button, ButtonGroup, ButtonToolbar } from 'reactstrap';
+import { Button, ButtonGroup, ButtonToolbar } from 'react-bootstrap';
 
 // Shared edit-mode segmented button toolbar used by weaving design components.
 // Props:
@@ -22,7 +22,7 @@ function WeavingEditOptions({
         {options.map((option) => (
           <Button
             className={editMode === option.value ? 'selected' : ''}
-            color='secondary'
+            variant='secondary'
             key={option.value}
             onClick={onClickEditMode}
             value={option.value}

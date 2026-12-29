@@ -1,7 +1,7 @@
 // displays either "New pattern" button
 // or the Add Pattern form
 import React, { PureComponent } from 'react';
-import { Button, Col, Row } from 'reactstrap';
+import { Button, Col, Row } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { addPattern } from '../modules/pattern';
 import AddPatternForm from '../forms/AddPatternForm';
@@ -63,10 +63,10 @@ class AddPatternButton extends PureComponent {
 
     const addPatternButton = (
       <Row>
-        <Col lg='12'>
+        <Col lg={12}>
           <Button
             className='show-add-pattern-form'
-            color='primary'
+            variant='primary'
             onClick={this.handleClickShowAddPatternForm}
             disabled={this.props.disabled}
           >
@@ -81,7 +81,7 @@ class AddPatternButton extends PureComponent {
         {!showAddPatternForm && addPatternButton}
         {showAddPatternForm && (
           <Row>
-            <Col lg='12'>
+            <Col lg={12}>
               <AddPatternForm
                 handleCancel={this.handleCancelShowAddPatternForm}
                 handleSubmit={this.handleSubmitAddPattern}

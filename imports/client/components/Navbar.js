@@ -1,10 +1,10 @@
 // Navbar.js
 
 import React, { Component } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { connect } from 'react-redux';
-import { Link, withRouter } from 'react-router-dom';
+import { Link } from 'react-router';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   getCanCreatePattern,
@@ -25,6 +25,7 @@ import AddToSet from './AddToSet';
 import MainMenu from '../components/MainMenu';
 import './Navbar.scss';
 import { iconColors } from '../../modules/parameters';
+import { withRouter } from '../modules/routerCompat';
 
 class Navbar extends Component {
   constructor(props) {
@@ -117,7 +118,6 @@ class Navbar extends Component {
       dispatch,
       history,
       isAuthenticated,
-      isLoading,
       isSearching,
       maintenanceMode,
       searchTerm,
@@ -152,7 +152,7 @@ class Navbar extends Component {
       isOwner = pattern.createdBy === Meteor.user()._id;
     }
 
-    const showPatternMenu = !isLoading && patternId && pattern;
+    const showPatternMenu = patternId && pattern;
 
     let uploadMenu;
     let patternMenu;
@@ -165,6 +165,7 @@ class Navbar extends Component {
           <Button
             disabled={canCreatePattern === false}
             type='button'
+            variant='secondary'
             onClick={() => this.handleClickButtonUpload({ _id: patternId })}
             title='Import pattern from file'
           >
@@ -194,6 +195,7 @@ class Navbar extends Component {
       const buttonDownload = (
         <Button
           type='button'
+          variant='secondary'
           onClick={() => this.handleClickButtonDownload({ _id: patternId })}
           title='Download pattern'
         >
@@ -212,6 +214,7 @@ class Navbar extends Component {
         <Button
           disabled={canCreatePattern === false}
           type='button'
+          variant='secondary'
           onClick={() => this.handleClickButtonCopy({ _id: patternId })}
           title='Copy pattern'
         >
@@ -241,6 +244,7 @@ class Navbar extends Component {
       const buttonRemove = (
         <Button
           type='button'
+          variant='secondary'
           onClick={() =>
             this.handleClickButtonRemove({ _id: patternId, name: pattern.name })
           }
@@ -347,7 +351,6 @@ Navbar.propTypes = {
   dispatch: PropTypes.func.isRequired,
   history: PropTypes.objectOf(PropTypes.any).isRequired,
   isAuthenticated: PropTypes.bool.isRequired,
-  isLoading: PropTypes.bool.isRequired,
   isSearching: PropTypes.bool.isRequired,
   maintenanceMode: PropTypes.bool,
   searchTerm: PropTypes.string.isRequired,
@@ -357,7 +360,6 @@ Navbar.propTypes = {
 const mapStateToProps = (state) => ({
   canCreatePattern: getCanCreatePattern(state),
   isAuthenticated: getIsAuthenticated(state),
-  isLoading: state.pattern.isLoading,
   isSearching: state.search.isSearching,
   maintenanceMode: getMaintenanceMode(state),
   searchTerm: state.search.searchTerm,

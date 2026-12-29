@@ -1,4 +1,4 @@
-@import '../constants/variables';
+@use '../constants/variables' as *;
 
 .add-to-set-form {
 	background: $color-panel-background;
@@ -21,7 +21,7 @@
 	}
 
 	.input-label {
-		width: auto;
+		width: 100%;
 	}
 
 	.invalid-feedback {

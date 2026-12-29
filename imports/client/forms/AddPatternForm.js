@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Button, Col, Row } from 'reactstrap';
+import { Button, Col, Row } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import {
@@ -168,7 +168,7 @@ const AddPatternForm = (props) => {
 
 	const doubleFacedOrientationControls = (
 		<Row className="form-group double-faced-orientation">
-			<Col md="6">
+			<Col md={6}>
 				<label htmlFor="doubleFacedOrientations">
 					Tablet orientations
 					<select
@@ -188,7 +188,7 @@ const AddPatternForm = (props) => {
 
 	const twillDirectionControls = (
 		<Row className="form-group twill-direction">
-			<Col md="12">
+			<Col md={12}>
 				Background twill direction:
 				<label htmlFor="twillDirectionS" className="radio-inline control-label">
 					<input
@@ -232,7 +232,7 @@ const AddPatternForm = (props) => {
 			<h2>Create a new pattern</h2>
 			<form onSubmit={formik.handleSubmit}>
 				<Row className="form-group">
-					<Col sm="12">
+					<Col sm={12}>
 						<label htmlFor="name">
 							Name
 							<input
@@ -253,7 +253,7 @@ const AddPatternForm = (props) => {
 					</Col>
 				</Row>
 				<Row className="form-group">
-					<Col md="6">
+					<Col md={6}>
 						<label htmlFor="patternType">
 							Pattern type
 							<select
@@ -269,7 +269,7 @@ const AddPatternForm = (props) => {
 						</label>
 					</Col>
 					{templates && (
-						<Col md="6">
+						<Col md={6}>
 							<label htmlFor="templateType">
 								Template
 								<select
@@ -285,7 +285,7 @@ const AddPatternForm = (props) => {
 							</label>
 						</Col>
 					)}
-					<Col md="12">
+					<Col md={12}>
 						<p className="hint type-hint">
 							<span className="icon"><FontAwesomeIcon icon={['fas', 'info-circle']} size="1x" /></span>
 							{typeHint}
@@ -299,7 +299,7 @@ const AddPatternForm = (props) => {
 					</Col>
 				</Row>
 				<Row className="form-group">
-					<Col md="6">
+					<Col md={6}>
 						<label htmlFor="tablets">
 							Number of tablets
 							<input
@@ -320,7 +320,7 @@ const AddPatternForm = (props) => {
 							) : null}
 						</label>
 					</Col>
-					<Col md="6">
+					<Col md={6}>
 						<div className="form-group">
 							<label htmlFor="holes">
 								Number of holes in each tablet
@@ -339,7 +339,7 @@ const AddPatternForm = (props) => {
 					</Col>
 				</Row>
 				<Row className="form-group">
-					<Col md="6">
+					<Col md={6}>
 						<label htmlFor="rows">
 							Number of rows
 							<input
@@ -365,8 +365,8 @@ const AddPatternForm = (props) => {
 				{isDoubleFaced && doubleFacedOrientationControls}
 				{isBrokenTwill && twillDirectionControls}
 				<div className="controls">
-					<Button type="button" color="secondary" onClick={handleCancel}>Cancel</Button>
-					<Button type="submit" color="primary">Create a new pattern</Button>
+					<Button type="button" variant="secondary" onClick={handleCancel}>Cancel</Button>
+					<Button type="submit" variant="primary">Create a new pattern</Button>
 				</div>
 			</form>
 		</div>

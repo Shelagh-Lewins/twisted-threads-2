@@ -18,12 +18,14 @@ Twisted Threads 2 is a web application for tablet weaving built with Meteor, Rea
 
 ### Meteor Upgrade: 2.9 → 3.3.2
 
-**Status:** App is running but migration not complete
+**Status:** Historical snapshot. The pending items below describe the state
+at the time of the Meteor upgrade, not the current migration checklist. See
+`docs/architecture.md` and `package.json` for the current stack.
 
 **Completed:**
 
 - Core app functionality restored
-- React 18 integration
+- React 19 integration
 - MongoDB driver updated
 
 **Pending Migrations:**
@@ -44,34 +46,33 @@ Twisted Threads 2 is a web application for tablet weaving built with Meteor, Rea
 
 ### Frontend
 
-- **React:** 18.3.1 (upgraded from earlier version)
-- **React DOM:** 18.3.1
+- **React:** 19.3.1
+- **React DOM:** 19.3.1
 - **Redux:** 5.0.1 (state management)
 - **React-Redux:** 9.2.0
 - **Redux Thunk:** 3.1.0 (async actions)
-- **React Router:** 5.3.4
-- **React Router DOM:** 5.3.4
+- **React Router:** 7.18.8 (`react-router`)
 
 ### UI Components & Styling
 
 - **Bootstrap:** 5.3.3
-- **Reactstrap:** 9.2.3
+- **React-Bootstrap:** 2.10.10
 - **SCSS:** Styling system
-- **React Widgets:** 4.6.1
+- **React Widgets:** 5.8.6
 - **React Color:** 2.19.3 (color picker)
-- **FontAwesome:** 6.7.2 (icons)
+- **FontAwesome:** 7.3.1 (icons)
 
 ### Forms & Validation
 
 - **Formik:** 2.4.6 (form management)
-- **SimpleSchema:** 1.13.1 (data validation)
-- **Collection2:** 4.1.4 (schema validation for collections)
+- **SimpleSchema:** 3.4.9 (data validation)
+- **Collection2:** 5.0.1 (schema validation for collections)
 
 ### File Uploads
 
 - **AWS SDK:** v3 modular S3 client and presigned POST packages
 - Pattern images upload directly to S3 using short-lived presigned POSTs
-- **React Dropzone:** 14.3.5
+- **React Dropzone:** 20.2.3
 
 ### Image Processing
 
@@ -158,7 +159,6 @@ Main application code organized by client/server:
   - `patternPreview.js` - Preview generation
   - `set.js` - Pattern sets
   - `tags.js` - Tag management
-  - `migrations.js` - Database migrations
 - `test/` - Server-side tests
 
 ## Database Collections
@@ -331,8 +331,8 @@ Use `./run_meteor.sh` to:
 
 - Router setup: `/imports/client/containers/App.js`
 - Routes defined for all main views
-- Uses `react-router-dom` v5
-- Mix of old (`react-router`) and new (`react-router-dom`) imports
+- Uses React Router 7 (`react-router`) with a compatibility adapter for
+  components that still consume the v5-style `history` and `match` props
 
 **Main Routes:**
 

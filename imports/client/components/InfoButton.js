@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { iconColors } from '../../modules/parameters';
@@ -19,7 +19,7 @@ function InfoButton(props) {
     <div className='info-button'>
       <Button
         className='info-button'
-        color='link'
+        variant='link'
         onClick={handleClickInfoButton}
         title={title || 'Click for more information'}
       >

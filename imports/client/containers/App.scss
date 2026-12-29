@@ -1,7 +1,11 @@
-@import "../constants/variables";
+@use "../constants/variables" as *;
 
 body {
 	color: $color-text !important;
+}
+
+html {
+	scrollbar-gutter: stable;
 }
 
 // !important to override Bootstrap styles

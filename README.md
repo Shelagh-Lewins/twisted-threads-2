@@ -1,6 +1,6 @@
 # Twisted Threads 2
 
-An app for tablet weaving built using Meteor 3.3.2, React, and Redux. It is the
+An app for tablet weaving built using Meteor, React, and Redux. It is the
 replacement for Twisted Threads.
 
 See [the architecture guide](docs/architecture.md) for the current code
@@ -11,15 +11,15 @@ This is built on top of the
 
 # Quick start
 
-Install Meteor 3.3.2.
+Install the Meteor release listed in [`.meteor/release`](.meteor/release).
 
 In a terminal window, cd into your Meteor directory. Then run the following:
 
 ```
 git clone https://github.com/Shelagh-Lewins/twisted-threads-2.git
 cd twisted-threads-2
-npm install
-meteor
+meteor npm ci
+meteor run
 ```
 
 # Run with environment variables
@@ -49,6 +49,25 @@ in environments where automatic creation is desired.
 
 The helper scripts source `.env-test` before running Meteor. The file is
 gitignored; do not add credentials to tracked files.
+
+# Deploy to the Eagle test server
+
+Run `meteor npm ci` in the checkout before running
+[`./eagle2025_test_deploy.sh`](eagle2025_test_deploy.sh). Rspack and Sass need
+the build dependencies installed on the machine that runs `meteor build`.
+The server installs the packaged runtime dependencies and Passenger starts
+the bundle through `main.js`.
+
+On Eagle, check that the Node binary used for the server dependency install
+and the one configured for Passenger match the deployed bundle's
+`.node_version.txt`. After deployment, open All Patterns, follow a pattern
+card to the detail page and interactive chart, and check that the generated
+`/build-chunks/` stylesheet loads through Nginx.
+
+See [the Eagle trial instructions](docs/issue-136-migration-review.md#trial-the-updated-script-on-eagle)
+for how to verify the manually configured Node runtime before a deployment.
+See [Eagle and production configuration](docs/issue-136-migration-review.md#eagle-and-production-configuration)
+for the runtime and Nginx settings on each host.
 
 # Tests
 

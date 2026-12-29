@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import { verifyEmail } from '../modules/auth';
@@ -55,7 +55,7 @@ const VerifyEmailForm = (props) => {
 				</label>
 			</div>
 			<div className="controls">
-				<Button type="submit" color="primary">Verify email address</Button>
+				<Button type="submit" variant="primary">Verify email address</Button>
 			</div>
 		</form>
 	);

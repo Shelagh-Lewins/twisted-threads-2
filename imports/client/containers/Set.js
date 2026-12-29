@@ -1,11 +1,9 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { withTracker } from 'meteor/react-meteor-data';
-import { Button, Col, Container, Row } from 'reactstrap';
+import { Button, Col, Container, Row } from 'react-bootstrap';
 import PropTypes from 'prop-types';
-import store from '../modules/store';
-import { getIsLoading, setIsLoading } from '../modules/pattern';
 import { editTextField, removeSet } from '../modules/set';
 import {
   PatternPreviews,
@@ -103,7 +101,7 @@ class Set extends Component {
           <>
             <Container>
               <Row>
-                <Col lg='12'>
+                <Col lg={12}>
                   <div className='set-page-name'>
                     <span
                       className='icon'
@@ -142,7 +140,7 @@ class Set extends Component {
                   {canEdit && (
                     <Button
                       type='button'
-                      color='danger'
+                      variant='danger'
                       onClick={() => this.handleClickButtonRemove()}
                       title='Delete set'
                     >
@@ -166,7 +164,7 @@ class Set extends Component {
             {!isLoading && patternCount === 0 && (
               <Container>
                 <Row>
-                  <Col lg='12'>There are no patterns to display</Col>
+                  <Col lg={12}>There are no patterns to display</Col>
                 </Row>
               </Container>
             )}
@@ -214,22 +212,22 @@ function mapStateToProps(state, ownProps) {
   return {
     _id: ownProps.match.params.id, // read the url parameter to find the id of the set
     errors: state.errors,
-    isLoading: getIsLoading(state),
     itemsPerPage,
   };
 }
 
 const Tracker = withTracker((props) => {
-  const { _id, dispatch } = props;
-  const state = store.getState();
-  const isLoading = getIsLoading(state);
+  const { _id } = props;
 
   // Subscribe to the set
   const setHandle = Meteor.subscribe('set', _id);
   const set = Sets.findOne({ _id });
 
   // Subscribe to tags (always)
-  Meteor.subscribe('tags');
+  const tagsHandle = Meteor.subscribe('tags');
+
+  // Subscribe to the set owner so the creator link is ready with the set.
+  const userHandle = set ? Meteor.subscribe('users', [set.createdBy]) : null;
 
   // Subscribe to patterns in the set (when set is available)
   let patternsInSet = [];
@@ -257,22 +255,16 @@ const Tracker = withTracker((props) => {
     }
   }
 
-  // Determine loading state: all handles must be ready
-  const allReady =
-    setHandle.ready() &&
-    (!patternsHandle || patternsHandle.ready()) &&
-    (!secondaryHandles || secondaryHandles.ready());
-
-  if (isLoading && allReady) {
-    dispatch(setIsLoading(false));
-  } else if (!isLoading && !allReady) {
-    dispatch(setIsLoading(true));
-  }
-
   // pass database data as props
   return {
     allTags: Tags.find().fetch(),
     createdByUsername,
+    isLoading:
+      !setHandle.ready() ||
+      !tagsHandle.ready() ||
+      (!!userHandle && !userHandle.ready()) ||
+      (!!patternsHandle && !patternsHandle.ready()) ||
+      (!!secondaryHandles && !secondaryHandles.ready()),
     patterns: patternsInSet,
     patternPreviews: PatternPreviews.find().fetch(),
     set,

@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
-import { Button } from 'reactstrap';
+import React, { useEffect, useRef } from 'react';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import validateInteger from '../modules/validateInteger';
@@ -12,7 +12,19 @@ import './EditWeavingCellForm.scss';
 const EditWeavingCellForm = (props) => {
   const { canEdit, handleSubmit, numberOfTurns } = props;
 
-  let fragmentRef = useRef();
+  const fragmentRef = useRef(null);
+
+  useEffect(() => {
+    if (!canEdit || document.activeElement.id === 'numberOfTurns') {
+      return undefined;
+    }
+
+    const focusTimeout = setTimeout(() => {
+      fragmentRef.current?.focus();
+    }, 10);
+
+    return () => clearTimeout(focusTimeout);
+  }, [canEdit]);
 
   const validate = (values) => {
     const errors = {};
@@ -65,16 +77,6 @@ const EditWeavingCellForm = (props) => {
     });
   }
 
-  if (canEdit) {
-    const node = fragmentRef.current;
-
-    if (document.activeElement.id !== 'numberOfTurns') {
-      setTimeout(() => {
-        node.focus();
-      }, 10);
-    }
-  }
-
   return (
     <div className='edit-weaving-cell-form edit-pattern-form'>
       <form onSubmit={formik.handleSubmit}>
@@ -109,7 +111,7 @@ const EditWeavingCellForm = (props) => {
             <Button
               className='hidden'
               type='submit'
-              color='primary'
+              variant='primary'
               disabled={!canEdit}
             >
               Update number of turns

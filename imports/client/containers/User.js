@@ -6,13 +6,11 @@ import {
 // detail of a single user
 
 import React, { PureComponent } from 'react';
-import { Link } from 'react-router-dom';
-import { Alert, Button, Col, Container, Row, Spinner } from 'reactstrap';
+import { Link } from 'react-router';
+import { Alert, Button, Col, Container, Row, Spinner } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
-import store from '../modules/store';
-import { getIsLoading, setIsLoading } from '../modules/pattern';
 import { isPatternCountCurrent } from '../modules/patternCount';
 import {
   addColorBook,
@@ -95,18 +93,14 @@ class User extends PureComponent {
   }
 
   componentDidUpdate(prevProps) {
-    const { _id, colorBookAdded, dispatch, user } = this.props;
-    const { gotUser, isLoading } = this.state;
+    const { colorBookAdded, isLoading, user } = this.props;
+    const { gotUser } = this.state;
 
     // wait for user details to load
     if (!gotUser && !isLoading && user) {
       this.setState({
         gotUser: true,
       });
-    }
-
-    if (gotUser && _id !== prevProps._id) {
-      dispatch(setIsLoading(true));
     }
 
     // automatically select a new color book
@@ -232,7 +226,7 @@ class User extends PureComponent {
     const addButton = (
       <Button
         className='add'
-        color='primary'
+        variant='primary'
         onClick={this.handleClickAddColorBookButton}
         title='Add color book'
       >
@@ -243,7 +237,7 @@ class User extends PureComponent {
     return (
       <>
         <Row>
-          <Col lg='12'>
+          <Col lg={12}>
             {canCreate && (
               <div className='add-controls'>
                 {!showAddColorBookForm && addButton}
@@ -262,7 +256,7 @@ class User extends PureComponent {
         )}
         {!showAddColorBookForm && colorBooks.length > 0 && (
           <Row>
-            <Col md='12' className='color-books-user'>
+            <Col md={12} className='color-books-user'>
               {colorBooks.length > 0 &&
                 colorBooks.map((colorBook) => (
                   <ColorBookSummary
@@ -323,6 +317,24 @@ class User extends PureComponent {
         {!showAddPatternForm && (
           <>
             <PatternFilterForm />
+            <Container>
+              {!pageError && countError && (
+                <Alert variant='danger'>
+                  Unable to count patterns. {countError}{' '}
+                  <Button variant='link' onClick={retryPatternPage}>
+                    Try again
+                  </Button>
+                </Alert>
+              )}
+              {pageError && (
+                <Alert variant='danger'>
+                  Unable to load patterns. {pageError}{' '}
+                  <Button variant='link' onClick={retryPatternPage}>
+                    Try again
+                  </Button>
+                </Alert>
+              )}
+            </Container>
             <PaginatedList
               currentPageNumber={currentPageNumber}
               dispatch={dispatch}
@@ -333,28 +345,13 @@ class User extends PureComponent {
               useForcePage
               resultCountLabel='pattern'
             >
-              {!pageError && countError && (
-                <Alert color='danger'>
-                  Unable to count patterns. {countError}{' '}
-                  <Button color='link' onClick={retryPatternPage}>
-                    Try again
-                  </Button>
-                </Alert>
-              )}
-              {pageError ? (
-                <Alert color='danger'>
-                  Unable to load patterns. {pageError}{' '}
-                  <Button color='link' onClick={retryPatternPage}>
-                    Try again
-                  </Button>
-                </Alert>
-              ) : isPatternsLoading ? (
+              {pageError ? null : isPatternsLoading ? (
                 <div
                   aria-label='Loading patterns'
                   className='d-flex justify-content-center py-5'
                   role='status'
                 >
-                  <Spinner color='secondary' />
+                  <Spinner variant='secondary' />
                 </div>
               ) : (
                 <PatternList
@@ -690,7 +687,6 @@ function mapStateToProps(state, ownProps) {
     filterPatternTypes,
     filterWillRepeat,
     isAuthenticated: getIsAuthenticated(state),
-    isLoading: state.pattern.isLoading,
     isVerified: getIsVerified(state),
     itemsPerPage,
     patternCount: state.pattern.patternCount,
@@ -706,7 +702,6 @@ function mapStateToProps(state, ownProps) {
 const Tracker = withTracker((props) => {
   const {
     _id,
-    dispatch,
     filterHasIdlePicks,
     filterHasMissedHole,
     filterIsTwistNeutral,
@@ -722,11 +717,9 @@ const Tracker = withTracker((props) => {
     searchTerm,
     tab,
   } = props;
-  const state = store.getState();
-  const isLoading = getIsLoading(state);
 
-  Meteor.subscribe('users', [_id]);
-  Meteor.subscribe('colorBooks', _id);
+  const userHandle = Meteor.subscribe('users', [_id]);
+  const colorBooksHandle = Meteor.subscribe('colorBooks', _id);
   Meteor.subscribe('tags');
 
   let handle;
@@ -811,27 +804,11 @@ const Tracker = withTracker((props) => {
       break;
   }
 
-  // setTimeout prevents warning:
-  // Warning: Cannot update a component (`ConnectFunction`) while rendering a different component (`ForwardRef`)
-  if (handle) {
-    if (
-      isLoading &&
-      handle.ready() &&
-      handle.secondaryHandles?.ready() !== false
-    ) {
-      setTimeout(() => {
-        dispatch(setIsLoading(false));
-      }, 1);
-    } else if (!isLoading && !handle.ready() && tab !== 'patterns') {
-      setTimeout(() => {
-        dispatch(setIsLoading(true));
-      }, 1);
-    }
-  } else if (isLoading) {
-    setTimeout(() => {
-      dispatch(setIsLoading(false));
-    }, 1);
-  }
+  const isLoading =
+    !userHandle.ready() ||
+    (tab === 'colorbooks' && !colorBooksHandle.ready()) ||
+    (tab === 'sets' &&
+      (!handle.ready() || handle.secondaryHandles.ready() === false));
 
   // pass database data as props
   return {
@@ -846,6 +823,7 @@ const Tracker = withTracker((props) => {
       !!handle &&
       !pageError &&
       (!handle.ready() || !handle.secondaryHandles.ready()),
+    isLoading,
     pageError,
     patterns,
     patternsInSets,

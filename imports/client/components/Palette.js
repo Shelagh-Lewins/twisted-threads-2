@@ -1,5 +1,5 @@
 import React, { PureComponent } from 'react';
-import { Button, ButtonGroup, ButtonToolbar } from 'reactstrap';
+import { Button, ButtonGroup, ButtonToolbar } from 'react-bootstrap';
 import { connect } from 'react-redux';
 import PropTypes from 'prop-types';
 import { editPaletteColor, getPalette } from '../modules/pattern';
@@ -257,7 +257,7 @@ class Palette extends PureComponent {
             {options.map((option) => (
               <Button
                 className={editMode === option.value ? 'selected' : ''}
-                color='secondary'
+                variant='secondary'
                 key={option.value}
                 onClick={this.handleClickEditMode}
                 value={option.value}
@@ -269,7 +269,7 @@ class Palette extends PureComponent {
         </ButtonToolbar>
         <Button
           className='restore-defaults'
-          color='secondary'
+          variant='secondary'
           onClick={this.handleClickRestoreDefaults}
         >
           Restore default colours
@@ -286,11 +286,11 @@ class Palette extends PureComponent {
         {isEditing && this.renderEditOptions()}
         <div className='toggle'>
           {isEditing ? (
-            <Button color='primary' onClick={this.handleClickDone}>
+            <Button variant='primary' onClick={this.handleClickDone}>
               Done
             </Button>
           ) : (
-            <Button color='primary' onClick={this.handleClickEdit}>
+            <Button variant='primary' onClick={this.handleClickEdit}>
               Edit thread colors
             </Button>
           )}

@@ -1,7 +1,7 @@
 // set number of rows in an 'allTogether' type pattern
 
 import React from 'react';
-import { Button } from 'reactstrap';
+import { Button } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
 import validateInteger from '../modules/validateInteger';
@@ -89,7 +89,7 @@ const AllTogetherRowsForm = (props) => {
 					</label>
 					(max {MAX_ROWS})
 					<div className="controls">
-						<Button type="submit" color="primary">Add rows</Button>
+						<Button type="submit" variant="primary">Add rows</Button>
 					</div>
 				</div>
 			</form>

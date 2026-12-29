@@ -1,7 +1,7 @@
 import React, { PureComponent } from 'react';
 import { connect } from 'react-redux';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Button, Input } from 'reactstrap';
+import { Button, Form } from 'react-bootstrap';
 import { Combobox } from 'react-widgets';
 import { withTracker } from 'meteor/react-meteor-data';
 import PropTypes from 'prop-types';
@@ -238,9 +238,11 @@ class Search extends PureComponent {
 
     return (
       <div className='search-controls'>
-        <Input onChange={this.onChangeInput} type='text' />
+        <Form.Control onChange={this.onChangeInput} type='text' />
         <Button
           className='toggle-results'
+          type='button'
+          variant='secondary'
           onClick={this.toggleOpen}
           title='toggle results'
         >
