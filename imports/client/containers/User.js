@@ -576,7 +576,7 @@ class User extends PureComponent {
                   style={{
                     backgroundImage: `url(${Meteor.absoluteUrl(
                       '/images/user_profile.png',
-                    )}`,
+                    )})`,
                   }}
                 />
                 {username}

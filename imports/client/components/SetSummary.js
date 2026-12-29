@@ -116,7 +116,7 @@ function SetSummary(props) {
                 style={{
                   backgroundImage: `url(${Meteor.absoluteUrl(
                     '/images/logo.png',
-                  )}`,
+                  )})`,
                 }}
               />
               {patterns.length}
@@ -140,7 +140,7 @@ function SetSummary(props) {
             style={{
               backgroundImage: `url(${Meteor.absoluteUrl(
                 '/images/created_by.png',
-              )}`,
+              )})`,
             }}
           />
           {username}

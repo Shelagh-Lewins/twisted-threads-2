@@ -303,7 +303,7 @@ class Search extends PureComponent {
                     style={{
                       backgroundImage: `url(${Meteor.absoluteUrl(
                         '/images/tablet_count.svg',
-                      )}`,
+                      )})`,
                     }}
                   />
                   {numberOfTablets}
@@ -314,7 +314,7 @@ class Search extends PureComponent {
                     style={{
                       backgroundImage: `url(${Meteor.absoluteUrl(
                         '/images/created_by.png',
-                      )}`,
+                      )})`,
                     }}
                   />
                   <span className='text'>{username}</span>
@@ -332,7 +332,7 @@ class Search extends PureComponent {
                 style={{
                   backgroundImage: `url(${Meteor.absoluteUrl(
                     '/images/user_profile.png',
-                  )}`,
+                  )})`,
                 }}
               />
               <div>
@@ -389,7 +389,7 @@ class Search extends PureComponent {
                     style={{
                       backgroundImage: `url(${Meteor.absoluteUrl(
                         '/images/logo.png',
-                      )}`,
+                      )})`,
                     }}
                   />
                   {numberOfPatterns}
@@ -400,7 +400,7 @@ class Search extends PureComponent {
                     style={{
                       backgroundImage: `url(${Meteor.absoluteUrl(
                         '/images/created_by.png',
-                      )}`,
+                      )})`,
                     }}
                   />
                   {username}

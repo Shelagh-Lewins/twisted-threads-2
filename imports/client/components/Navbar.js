@@ -133,7 +133,7 @@ class Navbar extends Component {
               style={{
                 backgroundImage: `url(${Meteor.absoluteUrl(
                   '/images/logo.png',
-                )}`,
+                )})`,
               }}
             />
             Twisted Threads
@@ -303,7 +303,7 @@ class Navbar extends Component {
             <span
               className='logo'
               style={{
-                backgroundImage: `url(${Meteor.absoluteUrl('/images/logo.png')}`,
+                backgroundImage: `url(${Meteor.absoluteUrl('/images/logo.png')})`,
               }}
             />
             Twisted Threads

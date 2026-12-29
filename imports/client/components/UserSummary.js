@@ -27,7 +27,7 @@ function UserSummary(props) {
             <span
               className={`icon ${getUserpicStyle(_id)}`}
               style={{
-                backgroundImage: `url(${Meteor.absoluteUrl('/images/user_profile.png')}`,
+                backgroundImage: `url(${Meteor.absoluteUrl('/images/user_profile.png')})`,
               }}
             />
             {username}
@@ -41,7 +41,7 @@ function UserSummary(props) {
               <span
                 className='icon'
                 style={{
-                  backgroundImage: `url(${Meteor.absoluteUrl('/images/number_of_patterns.png')}`,
+                  backgroundImage: `url(${Meteor.absoluteUrl('/images/number_of_patterns.png')})`,
                 }}
               />
               {publicPatternsCount || 0}
@@ -68,7 +68,7 @@ function UserSummary(props) {
               <span
                 className='icon'
                 style={{
-                  backgroundImage: `url(${Meteor.absoluteUrl('/images/set_blue_64.png')}`,
+                  backgroundImage: `url(${Meteor.absoluteUrl('/images/set_blue_64.png')})`,
                 }}
               />
               {typeof publicSetsCount === 'number' ? publicSetsCount : 0}

@@ -152,7 +152,7 @@ function PatternSummary(props) {
             style={{
               backgroundImage: `url(${Meteor.absoluteUrl(
                 '/images/created_by.png',
-              )}`,
+              )})`,
             }}
           />
           {username}
