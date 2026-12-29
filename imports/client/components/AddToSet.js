@@ -131,12 +131,12 @@ class AddToSet extends Component {
     const tooltip = 'Include pattern in sets';
 
     let style = {
-      backgroundImage: `url(${Meteor.absoluteUrl('/images/set_blue_64.png')}`,
+      backgroundImage: `url(${Meteor.absoluteUrl('/images/set_blue_64.png')})`,
     };
 
     if (navBar && !isMobile) {
       style = {
-        backgroundImage: `url(${Meteor.absoluteUrl('/images/set_white_64.png')}`,
+        backgroundImage: `url(${Meteor.absoluteUrl('/images/set_white_64.png')})`,
       };
     }
 

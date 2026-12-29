@@ -106,7 +106,7 @@ class Set extends Component {
                     <span
                       className='icon'
                       style={{
-                        backgroundImage: `url(${Meteor.absoluteUrl('/images/search_set.png')}`,
+                        backgroundImage: `url(${Meteor.absoluteUrl('/images/search_set.png')})`,
                       }}
                       title={`Set: ${name}`}
                     />

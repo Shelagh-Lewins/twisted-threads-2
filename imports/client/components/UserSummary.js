@@ -14,6 +14,7 @@ function UserSummary(props) {
       description,
       publicColorBooksCount,
       publicPatternsCount,
+      publicSetsCount,
       username,
     },
   } = props;
@@ -26,7 +27,7 @@ function UserSummary(props) {
             <span
               className={`icon ${getUserpicStyle(_id)}`}
               style={{
-                backgroundImage: `url(${Meteor.absoluteUrl('/images/user_profile.png')}`,
+                backgroundImage: `url(${Meteor.absoluteUrl('/images/user_profile.png')})`,
               }}
             />
             {username}
@@ -35,19 +36,19 @@ function UserSummary(props) {
             <div className='description'>{description || ''}</div>
             <div
               className='public-patterns'
-              title='Number of published patterns'
+              title={`published patterns: ${publicPatternsCount || 0}`}
             >
               <span
                 className='icon'
                 style={{
-                  backgroundImage: `url(${Meteor.absoluteUrl('/images/number_of_patterns.png')}`,
+                  backgroundImage: `url(${Meteor.absoluteUrl('/images/number_of_patterns.png')})`,
                 }}
               />
               {publicPatternsCount || 0}
             </div>
             <div
               className='public-color-books'
-              title='Number of published colour books'
+              title={`Published colour books: ${publicColorBooksCount || 0}`}
             >
               <span className='icon'>
                 <FontAwesomeIcon
@@ -59,6 +60,18 @@ function UserSummary(props) {
               {typeof publicColorBooksCount === 'number'
                 ? publicColorBooksCount
                 : 0}
+            </div>
+            <div
+              className='public-sets'
+              title={`Published sets: ${publicSetsCount || 0}`}
+            >
+              <span
+                className='icon'
+                style={{
+                  backgroundImage: `url(${Meteor.absoluteUrl('/images/set_blue_64.png')})`,
+                }}
+              />
+              {typeof publicSetsCount === 'number' ? publicSetsCount : 0}
             </div>
           </div>
         </Link>

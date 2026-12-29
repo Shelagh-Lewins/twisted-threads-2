@@ -469,7 +469,7 @@ class Pattern extends PureComponent {
             style={{
               backgroundImage: `url(${Meteor.absoluteUrl(
                 '/images/search_pattern.png',
-              )}`,
+              )})`,
             }}
             title={`Pattern: ${name}`}
           />
