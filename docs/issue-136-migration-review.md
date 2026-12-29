@@ -61,9 +61,8 @@ shows the unavailable state. [Subscription and retry](../imports/client/modules/
 
 ## Maintainability and release checks
 
-- The Router adapter keeps the route migration readable and limits changes to
-  legacy class components. Keep it narrow and remove redundant `withRouter`
-  wrappers when the affected pages move to the native hooks.
+- The Router adapter preserves the route props existing pages use. See the
+  [post-release checklist](#post-release-follow-up) for its removal.
 - The page-local loading changes are worth keeping. All Patterns and New
   Patterns now render nearly identical error, retry, spinner, and pagination
   UI, with similar markup in the User patterns tab. Extract that shared
@@ -78,25 +77,15 @@ shows the unavailable state. [Subscription and retry](../imports/client/modules/
   `setsForUser` subscription and registers pattern-related subscriptions in
   the reactive computation so they follow the current pattern.
 - Keep the active server method imports and the full-app wiring test. The
-  present smoke test covers one auth method. Remove the obsolete preview
-  migration methods as described below.
-- Move function-component defaults into parameters when touching those
-  components. A local React 19 check with the automatic JSX runtime skipped
-  `defaultProps`. `AddTabletsForm` still declares its limit that way. Its
-  current `Threading` caller supplies a limit for both the main pattern and
-  borders, so this is a maintenance risk for future callers. See
-  [the form](../imports/client/forms/AddTabletsForm.js) and
-  [the caller](../imports/client/components/Threading.js).
+  test covers an auth method and verifies that the retired preview migration
+  methods are unavailable.
 - Repeat the Eagle smoke test on the production candidate after the changes
   below.
 
 ## Dependency follow-up
 
-- Keep the tested lockfile for this merge. The available Rspack and SWC
-  updates fit the current version ranges. Review them together in a separate
-  toolchain update and rerun lint, the production build, and the chart smoke
-  test. Treat the React Router 8, ESLint 10, and Babel runtime 8 upgrades as
-  separate major-version changes. [npm outdated documentation](https://docs.npmjs.com/cli/outdated/)
+- Keep the tested app lockfile for this release. The
+  [post-release checklist](#post-release-follow-up) covers toolchain upgrades.
 - On 28 December 2026, `meteor npm audit --omit=dev` reported four moderate
   findings in the `js-beautify` dependency chain and zero high or critical
   findings. npm suggested downgrading from 2.x to 1.15.4, which uses different
@@ -224,6 +213,12 @@ Both [Eagle](../eagle2025_test_deploy.sh) and
 [upload script](../.deploy/common/initiate.sh) and
 [remote deployment script](../.deploy/common/work.sh).
 
+- Each host's local deployment `.env` sets `SERVER` for SSH and `SITE_URL`
+  for the HTTPS verification requests. Set `SITE_URL` to the site's
+  canonical HTTPS URL without a path or trailing slash. The check connects
+  to Nginx on the deploy host's loopback interface and uses the URL's
+  hostname for TLS and virtual-host selection. Update `SITE_URL` when
+  the site moves domains. See [the template](../.deploy/.env.template).
 - Routine deployments run as the app user. Before installing dependencies
   or switching, the script compares the candidate's required Node version
   with the active bundle's requirement and the version of the actual
@@ -285,5 +280,32 @@ Both [Eagle](../eagle2025_test_deploy.sh) and
   the updated deployment scripts. After deploying that candidate to
   production, verify the served release, stylesheet and DDP connection,
   then open a known pattern and its chart. Keep the rollback release
-  available through those checks. Track compressed bundle size and
-  cold-load performance separately from chart navigation.
+  available through those checks.
+
+## Post-release follow-up
+
+- **Finish the React Router 7 migration.** Move function components to
+  Router 7 hooks. For class components and connected pages, pass the
+  specific route values or navigation callbacks they use. Remove
+  [`routerCompat.js`](../imports/client/modules/routerCompat.js) after its
+  last caller is gone. Keep `useTransitions={false}` during this cleanup.
+  Retest filter URLs with Back and Forward, direct pattern and user tab
+  URLs, and switches between charts with independent saved rows.
+- **Move React 19 function-component defaults into parameters.** Update
+  [AddTabletsForm](../imports/client/forms/AddTabletsForm.js) and
+  [ThreadCounts](../imports/client/components/ThreadCounts.js) to preserve
+  their existing defaults when callers omit props. Check the tablet limit
+  for both the main pattern and its borders, and check the thread counts
+  on the pattern page and in print view. Class-component defaults can stay.
+- **Review dependency upgrades separately.** Review Rspack and SWC updates
+  together and rerun lint, the production build, and the chart smoke test.
+  Plan React Router 8, ESLint 10 and Babel runtime 8 as independent major
+  upgrades. Continue auditing generated Meteor server dependencies
+  separately from the app lockfile and carry forward any upstream items
+  recorded in the production audit decision. Verify the packaged server
+  install and native rebuild again when a Meteor or bundle dependency
+  changes.
+- **Measure cold-load performance.** Measure compressed transfer sizes and
+  cold-load timing on a representative page before choosing any code
+  splitting. Record chart navigation timings separately to preserve the
+  comparison with the [chart investigation](chart-render-performance-investigation.md).
