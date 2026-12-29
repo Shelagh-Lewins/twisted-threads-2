@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Button, Col, Row } from 'react-bootstrap';
 import { useFormik } from 'formik';
 import PropTypes from 'prop-types';
+import ShowPasswordCheckbox from './ShowPasswordCheckbox';
 
 const validate = (values) => {
   const errors = {};
@@ -34,6 +35,8 @@ const validate = (values) => {
 };
 
 const ChangePasswordForm = (props) => {
+  const [showPassword, setShowPassword] = useState(false);
+  const passwordType = showPassword ? 'text' : 'password';
   const formik = useFormik({
     initialValues: {
       confirmNewPassword: '',
@@ -42,7 +45,12 @@ const ChangePasswordForm = (props) => {
     },
     validate,
     onSubmit: (values, { resetForm }) => {
-      props.handleSubmit(values, { resetForm });
+      props.handleSubmit(values, {
+        resetForm: () => {
+          resetForm();
+          setShowPassword(false);
+        },
+      });
     },
   });
 
@@ -50,7 +58,7 @@ const ChangePasswordForm = (props) => {
     <form onSubmit={formik.handleSubmit}>
       <Row className='form-group'>
         <Col lg={12}>
-          <label htmlFor='password'>
+          <label htmlFor='oldPassword'>
             Old password
             <input
               className={`form-control ${
@@ -61,7 +69,10 @@ const ChangePasswordForm = (props) => {
               placeholder='Old password'
               id='oldPassword'
               name='oldPassword'
-              type='password'
+              type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.oldPassword}
@@ -87,7 +98,10 @@ const ChangePasswordForm = (props) => {
               placeholder='New password'
               id='newPassword'
               name='newPassword'
-              type='password'
+              type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.newPassword}
@@ -114,7 +128,10 @@ const ChangePasswordForm = (props) => {
               placeholder='Confirm password'
               id='confirmNewPassword'
               name='confirmNewPassword'
-              type='password'
+              type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.confirmNewPassword}
@@ -128,6 +145,7 @@ const ChangePasswordForm = (props) => {
           </label>
         </Col>
       </Row>
+      <ShowPasswordCheckbox checked={showPassword} onChange={setShowPassword} />
       <Button type='submit' variant='primary'>
         Change password
       </Button>
