@@ -1089,8 +1089,10 @@ class Pattern extends PureComponent {
             />
             <Notation
               _id={_id}
+              canEdit={canEdit}
               dispatch={dispatch}
               holeHandedness={holeHandedness}
+              holes={holes}
               patternType={patternType}
             />
           </div>

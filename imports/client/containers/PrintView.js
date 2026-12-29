@@ -101,6 +101,7 @@ class PrintView extends PureComponent {
           createdBy,
           _id,
           description,
+          holeHandedness,
           includeInTwist,
           name,
           patternType,
@@ -224,7 +225,7 @@ class PrintView extends PureComponent {
                     <br />
                   </>
                 )}
-                <Notation />
+                <Notation holeHandedness={holeHandedness} holes={holes} />
                 <h2 className='woven-band-header'>Woven band</h2>
                 <TwistCalculationHints
                   canEdit={false}

@@ -233,7 +233,7 @@ class InteractiveWeavingChart extends PureComponent {
       content = <PatternLoadError />;
     } else if (!isPatternLoading) {
       if (pattern) {
-        const { _id, holes, name, patternType } = pattern;
+        const { _id, holeHandedness, holes, name, patternType } = pattern;
 
         const links = (
           <div className='links'>
@@ -291,7 +291,10 @@ class InteractiveWeavingChart extends PureComponent {
                         pattern={pattern}
                         selectedRow={selectedRow}
                       />
-                      <Notation />
+                      <Notation
+                        holeHandedness={holeHandedness}
+                        holes={holes}
+                      />
                     </>
                   )}
                 </>
