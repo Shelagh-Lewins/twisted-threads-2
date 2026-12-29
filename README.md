@@ -64,6 +64,11 @@ and the one configured for Passenger match the deployed bundle's
 card to the detail page and interactive chart, and check that the generated
 `/build-chunks/` stylesheet loads through Nginx.
 
+See [the Eagle trial instructions](docs/issue-136-migration-review.md#trial-the-updated-script-on-eagle)
+for how to verify the manually configured Node runtime before a deployment.
+See [Eagle and production configuration](docs/issue-136-migration-review.md#eagle-and-production-configuration)
+for the runtime and Nginx settings on each host.
+
 # Tests
 
 Run server-side tests by executing the script `test_meteor.sh`

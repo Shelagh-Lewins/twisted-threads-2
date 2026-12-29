@@ -4,4 +4,4 @@
 # This will be the new production server once it's tested
 # https://twistedthreadstest.org/
 
-./.deploy/common/initiate.sh .deploy/hippogriff2025/.env
+./.deploy/common/initiate.sh .deploy/hippogriff2025/.env https://twistedthreadstest.org

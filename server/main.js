@@ -2,7 +2,6 @@ import '../imports/server/modules/publications';
 import '../imports/server/modules/searchPublications';
 import './methods/auth';
 import './methods/colorBook';
-import './methods/migrations';
 import './methods/pattern';
 import './methods/patternEdit';
 import './methods/patternImages';

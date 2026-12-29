@@ -159,7 +159,6 @@ Main application code organized by client/server:
   - `patternPreview.js` - Preview generation
   - `set.js` - Pattern sets
   - `tags.js` - Tag management
-  - `migrations.js` - Database migrations
 - `test/` - Server-side tests
 
 ## Database Collections

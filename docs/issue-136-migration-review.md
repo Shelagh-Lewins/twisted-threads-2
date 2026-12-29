@@ -77,10 +77,9 @@ shows the unavailable state. [Subscription and retry](../imports/client/modules/
   transitions are needed later. The follow-up removes the duplicate
   `setsForUser` subscription and registers pattern-related subscriptions in
   the reactive computation so they follow the current pattern.
-- Keep the explicit server imports and the full-app wiring test. The present
-  smoke test covers one auth method. A staging pass should also exercise
-  pattern edits, creation and copying, image upload and preview generation,
-  and reads and edits of older patterns under the upgraded validators.
+- Keep the active server method imports and the full-app wiring test. The
+  present smoke test covers one auth method. Remove the obsolete preview
+  migration methods as described below.
 - Move function-component defaults into parameters when touching those
   components. A local React 19 check with the automatic JSX runtime skipped
   `defaultProps`. `AddTabletsForm` still declares its limit that way. Its
@@ -88,10 +87,8 @@ shows the unavailable state. [Subscription and retry](../imports/client/modules/
   borders, so this is a maintenance risk for future callers. See
   [the form](../imports/client/forms/AddTabletsForm.js) and
   [the caller](../imports/client/components/Threading.js).
-- Exercise browser Back and Forward with filters, direct account and pattern
-  tab URLs, fast switches between patterns, opening and closing the chart
-  while signed in, and narrow layouts. These cover the places where the
-  Router, loading, and Bootstrap changes overlap.
+- Repeat the Eagle smoke test on the production candidate after the changes
+  below.
 
 ## Dependency follow-up
 
@@ -119,8 +116,7 @@ shows the unavailable state. [Subscription and retry](../imports/client/modules/
 - The packaged server started on a separate empty local MongoDB following
   `npm install --omit=dev` and `npm prune --omit=dev`. It served the All
   Patterns page and stylesheet, and `auth.getUsersForPage` responded over DDP.
-  Passenger, real S3 operations, and the browser edge cases above remain
-  staging checks.
+  The Eagle smoke test later covered Passenger and real S3 operations.
 - After the pre-merge fixes, the Meteor server suite reported 403 passing
   tests against a separate database. Four targeted route-state tests also
   passed under Node, along with checks for the loader's rebuild decisions and
@@ -138,5 +134,156 @@ shows the unavailable state. [Subscription and retry](../imports/client/modules/
   signed-out browser session.
 - On the 2,240-cell pattern used in the original investigation, three local
   runs took 545–814 ms from All Patterns to detail and 263–357 ms from detail
-  to the interactive chart with the saved row visible. Eagle deployment
-  checks remain pending.
+  to the interactive chart with the saved row visible.
+
+## Eagle test result
+
+The 29 December 2026 deploy built and uploaded the bundle, but installed its
+server dependencies with Node 22.23.5 and got a Passenger administration
+HTTP 500 during both the restart and the rollback restart. The bundle
+required Node 26.15.1. The active release had reverted to the legacy bundle.
+Running Passenger status with elevated privileges succeeded.
+
+On Eagle, the maintainer installed Node 26.15.1 alongside Node 22, reinstalled
+the new bundle's dependencies, and set the test site's `passenger_nodejs`
+directive. Nginx reloaded after the symlink switch. The immediate restart
+command got a connection reset, but a subsequent request returned HTTP 200
+and the running Passenger process was verified in the new release directory
+with the Node 26 executable.
+
+The initial CSS request returned HTTP 403. The old Nginx allowlist matched
+root-level CSS and JavaScript names with 40-character hashes. Rspack's
+`/build-chunks/main.<hash>.css` fell through to the default `deny all`.
+A narrow location for that stylesheet inherited Passenger and returned
+HTTP 200. The packaged client manifest already mapped the stylesheet URL
+to the file, so the Rspack configuration needed no change.
+
+The maintainer reported passing the signed-in chart open and close checks,
+Back and Forward navigation with independent saved rows, copying and
+editing an older pattern, print view, image upload and deletion, preview
+generation, direct URLs, list filtering and narrow layouts. The branch
+requires no MongoDB data migration based on the schema review and these
+checks.
+
+## Before production
+
+### Eagle and production configuration
+
+| | Eagle2025 test host | Dedicated production host |
+| --- | --- | --- |
+| Apps on the host | Twisted Threads shares Passenger with other apps. | The host serves Twisted Threads only. |
+| Node installation | Keep Twisted Threads on its tested, version-specific binary at `/opt/node-v26.15.1-linux-x64/bin/node`. The other apps keep their existing runtimes. | Use one machine-wide Node installation. Upgrade it manually when the candidate bundle requires a different version. |
+| Nginx setting | Keep the existing `passenger_nodejs /opt/node-v26.15.1-linux-x64/bin/node;` in the Twisted Threads HTTPS site block. | Set `passenger_nodejs` explicitly to the absolute path of the global Node binary. Use `/usr/local/bin/node` only if that is the verified path on the host. Keep an existing directive if it already points to the right binary. |
+| Stylesheet route | Keep the tested narrow `/build-chunks/` stylesheet rule alongside the default deny rule. | Check the stylesheet URL through the production vhost. Add the corresponding narrow rule if the production allowlist blocks it. |
+
+The consistent part is the explicit `passenger_nodejs` setting in the
+Twisted Threads HTTPS site block. Each setting points to the runtime
+appropriate for that host. The shared deploy script works with both and
+checks the Node version Passenger is actually running before switching
+releases.
+
+### Prepare the production host
+
+1. Confirm the active Passenger app root with `sudo passenger-status`.
+   Record the active bundle path, its `.node_version.txt`, the runtime of
+   its running process, and the production site's Nginx config. Store a
+   config backup outside Nginx's included directories, for example in
+   `/var/backups`. Record whether the active bundle is a directory or a
+   symlink before the first release-directory switch.
+2. Read `.node_version.txt` from the **candidate** bundle. The Eagle build
+   specified `v26.15.1`. On the dedicated production host, upgrade the
+   machine-wide Node installation manually using the host's normal
+   installation method. Keep the previous runtime available for rollback.
+   Verify `command -v node`, `node --version`, and `npm --version` as the
+   deploy user. Install the candidate's server dependencies with the
+   matching Node and npm.
+3. Confirm the HTTPS site's `passenger_nodejs` points to the machine-wide
+   Node executable, for example `/usr/local/bin/node` if that is where
+   the host's global install is available.
+   If production has the same default-deny policy as Eagle, add the
+   following location alongside the existing asset locations. It inherits
+   Passenger so Meteor serves the manifest asset. Confirm the URL pattern
+   against the candidate manifest.
+
+   ~~~nginx
+   location ~ "^/build-chunks/main[.][0-9a-f]{16}[.]css$" { }
+   ~~~
+
+   Coordinate the runtime upgrade and bundle switch in the same
+   maintenance window so an old bundle does not restart on the new
+   runtime. Validate the Nginx config with `sudo nginx -t`, switch the
+   bundle, and reload Nginx. Confirm the live app, stylesheet and running
+   Passenger process's Node executable. If the upgrade fails, restore the
+   previous bundle and machine-wide Node version before reloading.
+   Restore the previous `passenger_nodejs` setting if its path changed.
+
+### Shared deployment scripts
+
+Both [Eagle](../eagle2025_test_deploy.sh) and
+[Hippogriff](../hippogriff2025_deploy.sh) use the shared
+[upload script](../.deploy/common/initiate.sh) and
+[remote deployment script](../.deploy/common/work.sh).
+
+- Routine deployments run as the app user. Before installing dependencies
+  or switching, the script compares the candidate's required Node version
+  with the active bundle's requirement and the version of the actual
+  running Passenger executable. If the versions differ or the existing
+  app is unavailable, it stops and prints the manual step required.
+- The script installs dependencies with the running Node's directory on
+  `PATH`. It uses `npm ci --omit=dev` when the generated server bundle
+  contains a lockfile. The current archive has no server lockfile, so it
+  uses `npm install --omit=dev`. The app repository's lockfile represents
+  a different set of dependencies.
+- To restart the app, the script updates Passenger's `tmp/restart.txt`
+  under the active bundle and makes requests through the local HTTPS
+  listener. Use Passenger's default restart-file directory. The script
+  checks HTTP 200 and the expected content types for All Patterns and the
+  candidate's manifest stylesheet, then verifies the running process's
+  release directory and Node executable. On failure, it restores the
+  previous bundle and requests another restart. It retains the releases
+  for verification and rollback.
+
+### Trial the updated script on Eagle
+
+1. **On Eagle**, verify that the HTTPS site config uses the installed
+   Node binary directly. Keep the working stylesheet location.
+
+   ~~~nginx
+   passenger_nodejs /opt/node-v26.15.1-linux-x64/bin/node;
+   ~~~
+
+   If you already switched to the earlier launcher, restore the direct
+   binary path, run `sudo nginx -t && sudo systemctl reload nginx`,
+   and load All Patterns. If you added the earlier dedicated sudoers rule,
+   remove it with `sudo visudo -f /etc/sudoers.d/twistedthreads-deploy`.
+   The current deploy script needs neither helper.
+2. **On your computer**, from the local `twisted-threads-2` checkout, run
+   `./eagle2025_test_deploy.sh`. The script should report that it verified
+   the new release, its Node runtime and its stylesheet.
+3. **On Eagle**, repeat the smoke test and exercise rollback before
+   promoting the deployment scripts to production. If the script cannot
+   observe a new process after writing `tmp/restart.txt`, check the
+   Passenger restart directory and Nginx error log before retrying.
+
+### Finish application and dependency follow-ups
+
+- The obsolete preview migration import, server methods and disabled
+  client migration script were removed. The
+  [full-app wiring test](../server/test/serverMethods.app-test.js)
+  checks that the retired methods are unavailable and an active method
+  still responds.
+- Audit the generated bundle under `programs/server` as well as the app
+  lockfile. The Eagle install and a local resolution of the generated
+  manifest both reported eight findings (three moderate, four high,
+  one critical). The critical `tar` finding is in the native install
+  dependency chain. The manifest also pins affected `underscore` and
+  `semver` versions. Evaluate a Meteor update or targeted bundle changes,
+  rerun the audit and native rebuild, and record the disposition of any
+  remaining findings before rollout. npm's forced fix proposes a
+  `node-gyp` major upgrade, so test any such change off production.
+- Build the final candidate and repeat the Eagle smoke test above with
+  the updated deployment scripts. After deploying that candidate to
+  production, verify the served release, stylesheet and DDP connection,
+  then open a known pattern and its chart. Keep the rollback release
+  available through those checks. Track compressed bundle size and
+  cold-load performance separately from chart navigation.

@@ -4,4 +4,4 @@
 # https://twistedthreadstest.shelaghlewins.com/
 # used for testing
 
-./.deploy/common/initiate.sh .deploy/eagle2025/.env
+./.deploy/common/initiate.sh .deploy/eagle2025/.env https://www.twistedthreadstest.shelaghlewins.com
