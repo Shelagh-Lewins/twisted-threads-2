@@ -63,6 +63,9 @@ const ResetPasswordForm = (props) => {
               id='password'
               name='password'
               type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.password}
@@ -89,6 +92,9 @@ const ResetPasswordForm = (props) => {
               id='confirmPassword'
               name='confirmPassword'
               type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.confirmPassword}

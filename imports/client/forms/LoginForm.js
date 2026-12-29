@@ -24,6 +24,7 @@ const validate = (values) => {
 
 const LoginForm = (props) => {
   const [showPassword, setShowPassword] = useState(false);
+  const passwordType = showPassword ? 'text' : 'password';
   const formik = useFormik({
     initialValues: {
       user: '',
@@ -69,7 +70,10 @@ const LoginForm = (props) => {
             placeholder='Password'
             id='password'
             name='password'
-            type={showPassword ? 'text' : 'password'}
+            type={passwordType}
+            spellCheck={false}
+            autoCorrect='off'
+            autoCapitalize='none'
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
             value={formik.values.password}

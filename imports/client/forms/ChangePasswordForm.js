@@ -70,6 +70,9 @@ const ChangePasswordForm = (props) => {
               id='oldPassword'
               name='oldPassword'
               type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.oldPassword}
@@ -96,6 +99,9 @@ const ChangePasswordForm = (props) => {
               id='newPassword'
               name='newPassword'
               type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.newPassword}
@@ -123,6 +129,9 @@ const ChangePasswordForm = (props) => {
               id='confirmNewPassword'
               name='confirmNewPassword'
               type={passwordType}
+              spellCheck={false}
+              autoCorrect='off'
+              autoCapitalize='none'
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
               value={formik.values.confirmNewPassword}
