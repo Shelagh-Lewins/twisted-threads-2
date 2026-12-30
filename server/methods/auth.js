@@ -29,6 +29,8 @@ Meteor.methods({
       );
     }
 
+    // optional function to check if there's any reason not to send the email
+    // e.g. user's account is locked
     const result = await resendVerificationEmail(userId, () =>
       updateActionsLog('verificationEmailSent'),
     );

@@ -6,10 +6,9 @@ import { Email } from 'meteor/email';
 import { Meteor } from 'meteor/meteor';
 import { ActionsLog } from '../../imports/modules/collection';
 import { AccountEmailThrottles } from '../modules/accountEmailThrottling';
-import { pollPasswordResetQueue } from '../modules/passwordResetQueue';
 
 describe('password reset email throttling', function () {
-  it('trims the address, coalesces repeats, and permits a later request', async function () {
+  it('allows one send per normalized address in each throttle window', async function () {
     const email = `reset-${Date.now()}@example.com`;
     const userId = await Meteor.users.insertAsync({
       emails: [{ address: email }],
@@ -18,11 +17,10 @@ describe('password reset email throttling', function () {
     const clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
 
     try {
-      await Meteor.callAsync('forgotPassword', { email: ` ${email} ` });
-      await Meteor.callAsync('forgotPassword', { email: email.toUpperCase() });
-      sinon.assert.notCalled(sendEmail);
-      clock.tick(120_000);
-      await Promise.all([pollPasswordResetQueue(), pollPasswordResetQueue()]);
+      await Promise.all([
+        Meteor.callAsync('forgotPassword', { email }),
+        Meteor.callAsync('forgotPassword', { email: email.toUpperCase() }),
+      ]);
       sinon.assert.calledOnce(sendEmail);
 
       const user = await Meteor.users.findOneAsync(userId);
@@ -31,62 +29,15 @@ describe('password reset email throttling', function () {
         user.services.password.reset.token,
       );
 
-      clock.tick(120_000);
-      await pollPasswordResetQueue();
-      sinon.assert.calledOnce(sendEmail);
       await Meteor.callAsync('forgotPassword', { email });
-      await pollPasswordResetQueue();
+      sinon.assert.calledOnce(sendEmail);
+      clock.tick(120_000);
+      await Meteor.callAsync('forgotPassword', { email });
       sinon.assert.calledTwice(sendEmail);
     } finally {
       clock.restore();
       sendEmail.restore();
       await Meteor.users.removeAsync(userId);
-    }
-  });
-
-  it('renews a stalled send claim while processing other addresses', async function () {
-    const email = `reset-stalled-${Date.now()}@example.com`;
-    const otherEmail = `other-${email}`;
-    const firstUserId = await Meteor.users.insertAsync({ emails: [{ address: email }] });
-    const secondUserId = await Meteor.users.insertAsync({ emails: [{ address: otherEmail }] });
-    const started = Promise.withResolvers();
-    const finish = Promise.withResolvers();
-    const sendEmail = sinon.stub(Email, 'sendAsync').resolves();
-    sendEmail.onFirstCall().callsFake(() => {
-      started.resolve();
-      return finish.promise;
-    });
-    const clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
-    const intervals = sinon.spy(Meteor, 'setInterval');
-    let stalledPoll;
-
-    try {
-      await Meteor.callAsync('forgotPassword', { email });
-      stalledPoll = pollPasswordResetQueue();
-      await started.promise;
-
-      const renewal = intervals.getCalls().find(({ args }) => args[1] === 60_000);
-      assert.exists(renewal);
-      clock.tick(14 * 60_000);
-      await renewal.args[0]();
-      clock.tick(2 * 60_000);
-      await Meteor.callAsync('forgotPassword', { email: email.toUpperCase() });
-      await Meteor.callAsync('forgotPassword', { email: otherEmail });
-      await pollPasswordResetQueue();
-      sinon.assert.calledTwice(sendEmail);
-      assert.strictEqual(sendEmail.secondCall.args[0].to, otherEmail);
-
-      finish.resolve();
-      await stalledPoll;
-      await pollPasswordResetQueue();
-      sinon.assert.calledTwice(sendEmail);
-    } finally {
-      finish.resolve();
-      await stalledPoll;
-      clock.restore();
-      intervals.restore();
-      sendEmail.restore();
-      await Meteor.users.removeAsync({ _id: { $in: [firstUserId, secondUserId] } });
     }
   });
 
@@ -109,20 +60,16 @@ describe('password reset email throttling', function () {
       });
       assert.isUndefined(known);
       assert.strictEqual(known, unknown);
-      sinon.assert.notCalled(sendEmail);
-      await pollPasswordResetQueue();
-      await pollPasswordResetQueue();
+      sinon.assert.calledOnce(sendEmail);
       sinon.assert.calledWithExactly(
         errorLog,
         '[account-email] password reset: mail transport error',
       );
       await Meteor.callAsync('forgotPassword', { email });
-      await pollPasswordResetQueue();
       sinon.assert.calledOnce(sendEmail);
 
       clock.tick(120_000);
       await Meteor.callAsync('forgotPassword', { email });
-      await pollPasswordResetQueue();
       sinon.assert.calledTwice(sendEmail);
     } finally {
       clock.restore();
@@ -208,7 +155,6 @@ describe('verification email throttling', function () {
       assert.include(sendEmail.firstCall.args[0].text, tokens[0].token);
 
       await connection.callAsync('forgotPassword', { email });
-      await pollPasswordResetQueue();
       sinon.assert.calledTwice(sendEmail);
       assert.exists(await AccountEmailThrottles.findOneAsync(`password-reset:${email}`));
       assert.exists(await AccountEmailThrottles.findOneAsync(`email-verification:${email}`));

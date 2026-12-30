@@ -1,7 +1,8 @@
 /*
 Limits password-reset and verification emails to one send per recipient every
 two minutes. The accountEmailThrottles collection tracks the next allowed send
-time by recipient. Meteor's DDPRateLimiter rules use request metadata such as
+time by recipient. This is an additional guard, required because Meteor's DDPRateLimiter
+rules use request metadata such as
 client IP and method. See https://docs.meteor.com/api/ddpratelimiter.
 
 sendThrottledEmail uses the trimmed, lowercase address with a password-reset:
@@ -53,18 +54,34 @@ async function sendThrottledEmail({
     address = selectDefaultAddress(user?.emails ?? []);
   }
 
-  if (typeof address !== 'string' || !address) {
-    // Let Meteor handle a missing or invalid address as usual.
-    await beforeSend?.();
-    return sendEmail.call(Accounts, userId, email, ...meteorArguments);
+  const trimmedAddress = typeof address === 'string' ? address.trim() : '';
+  if (!trimmedAddress || trimmedAddress.length > 254) {
+    throw new Meteor.Error(
+      'invalid-email-address',
+      'Unable to send email without a valid address',
+    );
   }
+  address = trimmedAddress;
 
   const now = new Date();
   const nextSendAt = new Date(now.getTime() + accountEmailThrottleWindowMs);
   const key = keyPrefix + normalizeEmailAddress(address);
   const throttles = AccountEmailThrottles.rawCollection();
 
-  // Reserve the send atomically before Meteor generates a token or sends mail.
+  /*
+  Reserve the send window atomically before Meteor generates a token or sends mail.
+  if we read nextSendAt, then check if 'now' is later, there could be race conditions:
+  multiple requests could send.
+  The $lte: now filter ensures that nextSendAt is only updated if the throttling window has expired.
+
+  `upsert: true` means update a matching document, or insert one if no document matches. Here, the prefix + address is the document’s `_id`, so there can only be one throttle record for that address and type of email.
+
+  For this update:
+
+  - No record yet → no match, so MongoDB inserts the first record.
+  - Record’s `nextSendAt` is now or in the past → it matches, so MongoDB updates that record.
+   - Record’s `nextSendAt` is still in the future → it doesn’t match, so upsert attempts an insert. The `_id` is already taken, producing a duplicate-key error. The code catches that as “throttled.”
+  */
   try {
     await throttles.updateOne(
       { _id: key, nextSendAt: { $lte: now } },
@@ -82,7 +99,7 @@ async function sendThrottledEmail({
     try {
       await beforeSend();
     } catch (error) {
-      // No delivery was attempted. Release only the claim made above.
+      // No delivery was attempted. Release the window that was reserved above.
       await throttles.deleteOne({ _id: key, nextSendAt });
       throw error;
     }

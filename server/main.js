@@ -9,7 +9,6 @@ import './methods/patternPreview';
 import './methods/set';
 import './methods/tags';
 import './modules/accountEmailThrottling';
-import './modules/passwordResetQueue';
 import { ROLES } from '../imports/modules/parameters';
 import { buildServerLogText } from '../imports/server/modules/utils';
 //import 'meteor/aldeed:collection2/static';
