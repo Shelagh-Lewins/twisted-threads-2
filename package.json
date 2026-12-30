@@ -1,6 +1,6 @@
 {
   "name": "twisted-threads-2",
-  "version": "4.0.1",
+  "version": "4.1.0",
   "description": "An app for tablet weaving built with Meteor, React and Redux.",
   "main": "main.js",
   "repository": {
