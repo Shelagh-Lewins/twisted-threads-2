@@ -296,9 +296,10 @@ export const sendVerificationEmail = (userId) => (dispatch) => {
 };
 
 // user forgot password
-export function forgotPasswordEmailSent() {
+export function forgotPasswordEmailSent(email) {
   return {
     type: FORGOT_PASSWORD_EMAIL_SENT,
+    email,
   };
 }
 
@@ -308,16 +309,16 @@ export function forgotPasswordEmailNotSent() {
   };
 }
 
-export const forgotPassword = (email) => (dispatch) => {
+export const forgotPassword = ({ email }) => (dispatch) => {
   dispatch(clearErrors());
   dispatch(forgotPasswordEmailNotSent());
 
-  Accounts.forgotPassword(email, (error) => {
+  Accounts.forgotPassword({ email }, (error) => {
     if (error) {
       return dispatch(logErrors({ 'forgot password': error.reason }));
     }
 
-    dispatch(forgotPasswordEmailSent());
+    dispatch(forgotPasswordEmailSent(email));
   });
 };
 
@@ -656,7 +657,7 @@ export const getCanAddPatternImage = (state) => {
 // default state
 const initialAuthState = {
   error: null,
-  forgotPasswordEmailSent: false,
+  forgotPasswordRequestedEmail: null,
   isLoading: true,
   maintenanceMode: false,
   version: '',
@@ -699,11 +700,11 @@ export default function auth(state = initialAuthState, action) {
     }
 
     case FORGOT_PASSWORD_EMAIL_SENT: {
-      return updeep({ forgotPasswordEmailSent: true }, state);
+      return updeep({ forgotPasswordRequestedEmail: action.email }, state);
     }
 
     case FORGOT_PASSWORD_EMAIL_NOT_SENT: {
-      return updeep({ forgotPasswordEmailSent: false }, state);
+      return updeep({ forgotPasswordRequestedEmail: null }, state);
     }
 
     case VERIFICATION_EMAIL_SENT: {

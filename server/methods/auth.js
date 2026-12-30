@@ -16,6 +16,7 @@ import {
 } from '../../imports/server/modules/utils';
 import updateActionsLog from '../../imports/server/modules/actionsLog';
 import { getUserPermissionQuery } from '../../imports/modules/permissionQueries';
+import { resendVerificationEmail } from '../modules/accountEmailThrottling';
 
 Meteor.methods({
   'auth.sendVerificationEmail': async function (userId) {
@@ -28,17 +29,25 @@ Meteor.methods({
       );
     }
 
-    await updateActionsLog('verificationEmailSent');
+    // optional function to check if there's any reason not to send the email
+    // e.g. user's account is locked
+    const result = await resendVerificationEmail(userId, () =>
+      updateActionsLog('verificationEmailSent'),
+    );
+    if (!result) {
+      throw new Meteor.Error(
+        'verification-email-throttled',
+        'A verification email was recently requested. Please wait a little while before trying again.',
+      );
+    }
 
     // log send of verification email so fail2ban can find them in the nginx logs
     const text = await buildServerLogText(
       '[action]: Meteor send verification email',
     );
-
-
     console.log(text);
 
-    return await Accounts.sendVerificationEmail(userId);
+    return { email: result.email };
   },
   'auth.setRecentPatterns': async function ({ userId, newRecentPatterns }) {
     check(userId, nonEmptyStringCheck);
@@ -76,7 +85,6 @@ Meteor.methods({
       // check in case of invalid weaving row
       check(currentWeavingRow, Match.Maybe(Number));
       if (currentWeavingRow < 0 || currentWeavingRow > pattern.numberOfRows) {
-
         entry.currentWeavingRow = 1;
       }
 
