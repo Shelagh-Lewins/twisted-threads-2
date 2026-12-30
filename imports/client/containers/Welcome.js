@@ -76,9 +76,11 @@ class Welcome extends Component {
               Your username is <strong>{username}</strong>.
             </p>
             <p>
-              Check <strong>{userEmail}</strong> for a verification email.
-              Click the link or enter the code below to verify your address and
-              create more patterns and colour books.
+              An email containing a verification link has been sent to{' '}
+              <strong>{userEmail}</strong>. Please click the link to verify your
+              email address, or enter the verification code from the email in
+              the box below. This will allow you to create more patterns and
+              colour books.
             </p>
             <p>
               If you do not receive the email within a few minutes, please check

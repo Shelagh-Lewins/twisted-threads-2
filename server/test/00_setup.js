@@ -16,7 +16,7 @@ import {
   PatternImages,
 } from '../../imports/modules/collection';
 import PatternImageUploadReservations from '../modules/patternImageUploadReservations';
-import { AccountEmailCooldowns } from '../modules/accountEmailCooldown';
+import { AccountEmailThrottles } from '../modules/accountEmailThrottling';
 import PatternS3ObjectCleanup from '../modules/patternS3ObjectCleanup';
 import { Roles } from 'meteor/roles';
 import { ROLES } from '../../imports/modules/parameters';
@@ -35,7 +35,7 @@ export async function resetDatabase() {
     ColorBooks,
     FAQ,
     ActionsLog,
-    AccountEmailCooldowns,
+    AccountEmailThrottles,
     PatternPreviews,
     PatternImages,
     PatternImageUploadReservations,

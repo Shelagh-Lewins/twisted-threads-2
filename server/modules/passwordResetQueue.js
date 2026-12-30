@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { check } from 'meteor/check';
 import { Meteor } from 'meteor/meteor';
 import { Mongo } from 'meteor/mongo';
-import { accountEmailCooldownMs, accountEmailKey } from './accountEmailCooldown';
+import { accountEmailThrottleWindowMs, normalizeEmailAddress } from './accountEmailThrottling';
 
 const jobs = new Mongo.Collection('passwordResetJobs', {
   defineMutationMethods: false,
@@ -21,7 +21,7 @@ Meteor.server.method_handlers.forgotPassword = async (options) => {
   if (!email || email.length > 254) return;
 
   const now = new Date();
-  const key = accountEmailKey(email);
+  const key = normalizeEmailAddress(email);
   try {
     await jobs.rawCollection().updateOne(
       { _id: key, expiresAt: { $lte: now } },
@@ -36,7 +36,7 @@ Meteor.server.method_handlers.forgotPassword = async (options) => {
       { upsert: true },
     );
   } catch (error) {
-    // A pending job, an active claim, or a cooldown already covers this request.
+    // A pending job, an active claim, or a throttle window already covers this request.
     if (error.code === 11000) return;
     console.error('[account-email] password reset queue: storage error');
   }
@@ -60,7 +60,7 @@ async function processNextPasswordReset() {
   );
   if (!job) return;
 
-  // Keep the claim through delivery and retain the address hash for the cooldown.
+  // Keep the claim through delivery and retain the queue key for the throttle window.
   const claim = { _id: job._id, claimId, state: 'processing' };
   let renewal;
   const renewTimer = Meteor.setInterval(() => {
@@ -94,8 +94,8 @@ async function processNextPasswordReset() {
       claim,
       {
         $set: {
-          state: 'cooldown',
-          expiresAt: new Date(Date.now() + accountEmailCooldownMs),
+          state: 'throttled',
+          expiresAt: new Date(Date.now() + accountEmailThrottleWindowMs),
         },
         $unset: { claimId: '' },
       },

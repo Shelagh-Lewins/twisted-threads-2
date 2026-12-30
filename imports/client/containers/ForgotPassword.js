@@ -43,7 +43,7 @@ class ForgotPassword extends Component {
     let type = null;
 
     if (forgotPasswordRequestedEmail) {
-      message = `If an account exists for ${forgotPasswordRequestedEmail}, we'll send you an email to reset your password. Check your inbox and spam folder. Please allow a few minutes for the email to arrive.`;
+      message = `If an account exists for ${forgotPasswordRequestedEmail}, we've sent you an email to reset your password. Check your inbox and spam folder. Please allow a few minutes for the email to arrive.`;
       onClick = this.onCloseFlashMessage;
       type = 'success';
     }

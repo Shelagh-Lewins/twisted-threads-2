@@ -16,7 +16,7 @@ import {
 } from '../../imports/server/modules/utils';
 import updateActionsLog from '../../imports/server/modules/actionsLog';
 import { getUserPermissionQuery } from '../../imports/modules/permissionQueries';
-import { resendVerificationEmail } from '../modules/accountEmailCooldown';
+import { resendVerificationEmail } from '../modules/accountEmailThrottling';
 
 Meteor.methods({
   'auth.sendVerificationEmail': async function (userId) {
@@ -34,8 +34,8 @@ Meteor.methods({
     );
     if (!result) {
       throw new Meteor.Error(
-        'verification-email-cooldown',
-        'A verification email was recently requested. Please wait two minutes before trying again.',
+        'verification-email-throttled',
+        'A verification email was recently requested. Please wait a little while before trying again.',
       );
     }
 
@@ -83,7 +83,6 @@ Meteor.methods({
       // check in case of invalid weaving row
       check(currentWeavingRow, Match.Maybe(Number));
       if (currentWeavingRow < 0 || currentWeavingRow > pattern.numberOfRows) {
-
         entry.currentWeavingRow = 1;
       }
 

@@ -5,9 +5,10 @@ import { DDP } from 'meteor/ddp-client';
 import { Email } from 'meteor/email';
 import { Meteor } from 'meteor/meteor';
 import { ActionsLog } from '../../imports/modules/collection';
+import { AccountEmailThrottles } from '../modules/accountEmailThrottling';
 import { pollPasswordResetQueue } from '../modules/passwordResetQueue';
 
-describe('password reset email cooldown', function () {
+describe('password reset email throttling', function () {
   it('trims the address, coalesces repeats, and permits a later request', async function () {
     const email = `reset-${Date.now()}@example.com`;
     const userId = await Meteor.users.insertAsync({
@@ -89,7 +90,7 @@ describe('password reset email cooldown', function () {
     }
   });
 
-  it('keeps the response generic and retains the cooldown after a mail failure', async function () {
+  it('keeps the response generic and retains the throttle window after a mail failure', async function () {
     const email = `reset-failure-${Date.now()}@example.com`;
     const userId = await Meteor.users.insertAsync({
       emails: [{ address: email }],
@@ -132,7 +133,7 @@ describe('password reset email cooldown', function () {
   });
 });
 
-describe('verification email cooldown', function () {
+describe('verification email throttling', function () {
   it('completes signup when verification mail fails', async function () {
     const username = `signup-mail-failure-${Date.now()}`;
     const email = `${username}@example.com`;
@@ -197,7 +198,7 @@ describe('verification email cooldown', function () {
       sinon.assert.calledOnce(sendEmail);
 
       await rejects(connection.callAsync('auth.sendVerificationEmail', id), {
-        error: 'verification-email-cooldown',
+        error: 'verification-email-throttled',
       });
       sinon.assert.calledOnce(sendEmail);
       assert.isUndefined(await ActionsLog.findOneAsync({ userId: id }));
@@ -209,12 +210,14 @@ describe('verification email cooldown', function () {
       await connection.callAsync('forgotPassword', { email });
       await pollPasswordResetQueue();
       sinon.assert.calledTwice(sendEmail);
+      assert.exists(await AccountEmailThrottles.findOneAsync(`password-reset:${email}`));
+      assert.exists(await AccountEmailThrottles.findOneAsync(`email-verification:${email}`));
 
       clock.tick(120_000);
       await connection.callAsync('auth.sendVerificationEmail', id);
       sinon.assert.calledThrice(sendEmail);
       await rejects(connection.callAsync('auth.sendVerificationEmail', id), {
-        error: 'verification-email-cooldown',
+        error: 'verification-email-throttled',
       });
       await rejects(connection.callAsync('auth.sendVerificationEmail', id), {
         reason: 'Too many email requests. Please try again later.',
