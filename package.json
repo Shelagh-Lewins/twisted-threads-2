@@ -42,7 +42,7 @@
     "formik": "^2.4.6",
     "get-random-values": "^5.0.1",
     "image-size": "^2.4.0",
-    "js-beautify": "^2.0.3",
+    "js-beautify": "^2.1.0",
     "marked": "^18.4.4",
     "meteor-node-stubs": "^1.2.12",
     "moment": "^2.30.1",
