@@ -99,7 +99,7 @@ const updateActionsLog = async function (action) {
     {
       $push: {
         [action]: {
-          $each: [moment().valueOf()],
+          $each: [new Date()],
           $position: 0,
         },
       },

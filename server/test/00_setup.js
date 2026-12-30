@@ -4,6 +4,7 @@
 import { use as chaiUse } from 'chai';
 import chaiAsPromised from 'chai-as-promised';
 import sinon from 'sinon';
+import { Email } from 'meteor/email';
 import {
   Patterns,
   Sets,
@@ -15,6 +16,7 @@ import {
   PatternImages,
 } from '../../imports/modules/collection';
 import PatternImageUploadReservations from '../modules/patternImageUploadReservations';
+import { AccountEmailCooldowns } from '../modules/accountEmailCooldown';
 import PatternS3ObjectCleanup from '../modules/patternS3ObjectCleanup';
 import { Roles } from 'meteor/roles';
 import { ROLES } from '../../imports/modules/parameters';
@@ -33,6 +35,7 @@ export async function resetDatabase() {
     ColorBooks,
     FAQ,
     ActionsLog,
+    AccountEmailCooldowns,
     PatternPreviews,
     PatternImages,
     PatternImageUploadReservations,
@@ -68,28 +71,20 @@ if (typeof global !== 'undefined') {
 
 // Global stub for email sending to prevent actual emails in tests
 // This avoids SMTP authentication errors and speeds up test execution
-let sendVerificationEmailStub;
+let sendEmailStub;
 
 // Only execute setup code during test runs
 // the imports and exports can't be conditional but don't break regular builds
 if (Meteor.isTest) {
   before(function () {
     // Stub at the start of all tests
-    sendVerificationEmailStub = sinon
-      .stub(Accounts, 'sendVerificationEmail')
-      .callsFake(async (userId) => {
-        // Return a realistic response
-        const user = await Meteor.users.findOneAsync({ _id: userId });
-        return {
-          email: user?.emails?.[0]?.address || 'test@example.com',
-        };
-      });
+    sendEmailStub = sinon.stub(Email, 'sendAsync').resolves();
   });
 
   after(function () {
     // Restore after all tests
-    if (sendVerificationEmailStub) {
-      sendVerificationEmailStub.restore();
+    if (sendEmailStub) {
+      sendEmailStub.restore();
     }
   });
 }

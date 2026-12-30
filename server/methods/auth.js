@@ -16,6 +16,7 @@ import {
 } from '../../imports/server/modules/utils';
 import updateActionsLog from '../../imports/server/modules/actionsLog';
 import { getUserPermissionQuery } from '../../imports/modules/permissionQueries';
+import { resendVerificationEmail } from '../modules/accountEmailCooldown';
 
 Meteor.methods({
   'auth.sendVerificationEmail': async function (userId) {
@@ -28,17 +29,23 @@ Meteor.methods({
       );
     }
 
-    await updateActionsLog('verificationEmailSent');
+    const result = await resendVerificationEmail(userId, () =>
+      updateActionsLog('verificationEmailSent'),
+    );
+    if (!result) {
+      throw new Meteor.Error(
+        'verification-email-cooldown',
+        'A verification email was recently requested. Please wait two minutes before trying again.',
+      );
+    }
 
     // log send of verification email so fail2ban can find them in the nginx logs
     const text = await buildServerLogText(
       '[action]: Meteor send verification email',
     );
-
-
     console.log(text);
 
-    return await Accounts.sendVerificationEmail(userId);
+    return { email: result.email };
   },
   'auth.setRecentPatterns': async function ({ userId, newRecentPatterns }) {
     check(userId, nonEmptyStringCheck);
