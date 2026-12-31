@@ -24,7 +24,6 @@ accounts-password@3.3.5
 email@3.2.1
 meteortesting:mocha
 dburles:factory
-xolvio:cleaner
 reactive-var@1.0.13
 roles@1.1.1
 matb33:collection-hooks
