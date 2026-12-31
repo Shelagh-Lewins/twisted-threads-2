@@ -17,18 +17,18 @@ import './ThreadCounts.scss';
 // chart keyboard navigation is deferred because it needs a grid-level interaction model.
 /* eslint-disable jsx-a11y/click-events-have-key-events */
 
-function ThreadCounts(props) {
-  const {
-    _id,
-    canEdit,
-    colorBooks,
-    dispatch,
-    palette,
-    threadColorSummary,
-    threadCounts,
-    totalThreads,
-  } = props;
+const EMPTY_COLOR_BOOKS = [];
 
+function ThreadCounts({
+  _id,
+  canEdit = false,
+  colorBooks = EMPTY_COLOR_BOOKS,
+  dispatch,
+  palette,
+  threadColorSummary,
+  threadCounts,
+  totalThreads,
+}) {
   const [isEditing, setIsEditing] = useState(false);
   const [selectedColorIndex, setSelectedColorIndex] = useState(null);
 
@@ -228,14 +228,6 @@ function mapStateToProps(state) {
     totalThreads: getTotalThreads(state),
   };
 }
-
-ThreadCounts.defaultProps = {
-  _id: undefined,
-  canEdit: false,
-  colorBooks: [],
-  dispatch: undefined,
-  palette: undefined,
-};
 
 ThreadCounts.propTypes = {
   _id: PropTypes.string,

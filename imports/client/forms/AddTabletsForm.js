@@ -32,9 +32,11 @@ const validate = (values, numberOfTablets, maxTablets) => {
   return errors;
 };
 
-const AddTabletsForm = (props) => {
-  const { maxTablets, numberOfTablets } = props;
-
+const AddTabletsForm = ({
+  handleSubmit,
+  maxTablets = MAX_BORDER_TABLETS,
+  numberOfTablets,
+}) => {
   const formik = useFormik({
     initialValues: {
       insertNTablets: 1,
@@ -42,7 +44,7 @@ const AddTabletsForm = (props) => {
     },
     validate: (values) => validate(values, numberOfTablets, maxTablets),
     onSubmit: (values, { resetForm }) => {
-      props.handleSubmit(values, { resetForm });
+      handleSubmit(values, { resetForm });
     },
   });
 
@@ -121,10 +123,6 @@ const AddTabletsForm = (props) => {
       </form>
     </div>
   );
-};
-
-AddTabletsForm.defaultProps = {
-  maxTablets: MAX_BORDER_TABLETS,
 };
 
 AddTabletsForm.propTypes = {
