@@ -3,6 +3,7 @@ node_modules/
 .env-test
 twistedthreads2.conf
 package.tar.gz
+/working_notes/
 
 
 
