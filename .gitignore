@@ -14,3 +14,9 @@ _build
 
 # Meteor Modern-Tools build context directories
 .rsdoctor
+
+# Meteor custom local directory (METEOR_LOCAL_DIR)
+/tmp/tmp.ZfoS5EVU5O/.meteor/local
+_build-local
+*/build-assets-local*
+*/build-chunks-local*
